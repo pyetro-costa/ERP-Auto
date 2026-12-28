@@ -1,0 +1,13 @@
+{
+  "name": "erp-auto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ERP e autoatendimento para mini mercado em container",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node servidor/index.js",
+    "exemplo": "node servidor/index.js --exemplo",
+    "test": "node --test"
+  }
+}
