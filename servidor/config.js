@@ -13,6 +13,8 @@ const PADRAO = {
   senha_admin: '',
   pagbank_token: '',
   mercadopago_token: '',
+  // Com os dois tokens, quem cobra o Pix: mercadopago (na maquininha) ou pagbank (na tela do totem).
+  pix_por: 'mercadopago',
   // Leitores Control iD. Endereço vazio mantém a porta simulada.
   idface_entrada: '',
   idface_saida: '',

@@ -76,7 +76,8 @@ export function montarTotem(el, api) {
 
     pagamento: () => html`
       <section class="t-foco">
-        <h1>${venda.pagamento?.metodo === 'pix' ? 'Abra o app do banco e leia o código' : 'Aproxime ou insira o cartão na maquininha'}</h1>
+        <h1>${venda.pagamento?.metodo !== 'pix' ? 'Aproxime ou insira o cartão na maquininha'
+          : venda.pagamento.copia_cola ? 'Abra o app do banco e leia o código' : 'Abra o app do banco e leia o código na maquininha'}</h1>
         <output>${dinheiro(venda.total_centavos)}</output>
         ${venda.pagamento?.metodo === 'pix' ? html`${venda.pagamento.copia_cola ? qrCode(venda.pagamento.copia_cola) : ''}` : ''}
         ${forma().aviso ? html`<p>${forma().aviso}</p>` : ''}

@@ -123,7 +123,7 @@ async function mercadoPagoDeMentira(t) {
   return { estado, mudar, pagamento: [criarMercadoPago({ token: 'x', base, avisar() {} }), criarSimulados().pagamento] };
 }
 
-test('Mercado Pago: cobra o cartão na maquininha, e o Pix fica com a outra operadora', async (t) => {
+test('Mercado Pago: cobra o cartão na maquininha, e o Pix aparece nela', async (t) => {
   const mp = await mercadoPagoDeMentira(t);
   const { loja, comprar } = lojaCom({ pagamento: mp.pagamento });
   const { id } = await comprar('debito');
@@ -131,8 +131,18 @@ test('Mercado Pago: cobra o cartão na maquininha, e o Pix fica com a outra oper
   assert.deepEqual([recebido.type, recebido.transactions.payments[0].amount, recebido.config.payment_method.default_type], ['point', '3.50', 'debit_card']);
   await loja.pagamento.simular(loja.banco.um('SELECT * FROM pagamentos'), true);
   assert.equal((await loja.caixa.consultar(id)).status, 'paga');
-  assert.match((await comprar('pix')).pagamento.copia_cola, /SIMULADO/);
+  const pix = await comprar('pix');
+  assert.equal(pix.pagamento.copia_cola, null);
+  assert.equal([...mp.estado.pedidos.values()][1].recebido.config.payment_method.default_type, 'qr');
+});
+
+test('cada forma de pagamento fica com a primeira operadora que a aceita', async (t) => {
+  const [pb, mp] = [await pagBankDeMentira(t), await mercadoPagoDeMentira(t)];
+  const { loja, comprar } = lojaCom({ pagamento: [pb.pagamento, ...mp.pagamento] });
+  assert.equal((await comprar('pix')).pagamento.copia_cola, '000201-ORDE_1');
+  await comprar('credito');
   assert.equal(mp.estado.cobrancas, 1);
+  assert.deepEqual(loja.pagamento.metodos, ['pix', 'debito', 'credito']);
 });
 
 test('Mercado Pago: com o cartão na maquininha, a compra só é liberada quando o cancelamento se confirma', async (t) => {

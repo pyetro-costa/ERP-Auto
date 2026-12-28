@@ -39,7 +39,7 @@ Escrito a partir da documentação e testado só com servidores de mentira:
 
 - **PagBank:** dados do comprador em venda anônima (hoje vai o comprador de exemplo da documentação), cancelamento de Pix em espera e como simular o pagamento no ambiente de testes.
 - **iDFace Pro:** ação que abre a porta (`sec_box`, id 65793), nomes dos ajustes aceitos, cadastro remoto e aviso do botão de saída.
-- **Mercado Pago:** o cartão usa a Point pela API de Orders, por enquanto só com a maquininha virtual de testes. Falta comprar a máquina, ligá-la ao sistema (modo PDV) e ter a confirmação de que pode ficar sem atendente. As maquininhas PagBank do Pyetro não servem: o PlugPag para Windows não aceita novas integrações, e a Smart 2 exige um aplicativo Android aprovado.
+- **Mercado Pago:** Pix e cartão usam a Point pela API de Orders, por enquanto só com a maquininha virtual de testes. O Pix aparece na tela da maquininha; o PagBank fica como alternativa, com o QR Code na tela do totem. Falta comprar a máquina, cadastrar uma chave Pix na conta, ligá-la ao sistema (modo PDV) e ter a confirmação de que pode ficar sem atendente. As maquininhas PagBank do Pyetro não servem: o PlugPag para Windows não aceita novas integrações, e a Smart 2 exige um aplicativo Android aprovado.
 
 ## O que falta antes de vender
 

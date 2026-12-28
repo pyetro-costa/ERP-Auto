@@ -2,7 +2,7 @@
 
 Sistema de um mini mercado sem atendente, em container: porta com rosto ou código, totem de autoatendimento, estoque, vendas, visitas e câmeras.
 
-**Em teste, ainda não serve para vender.** Nota fiscal e câmeras são simuladas. O Pix usa o ambiente de testes do PagBank, o cartão usa o do Mercado Pago e a porta usa o iDFace, quando configurados; sem isso, também são simulados.
+**Em teste, ainda não serve para vender.** Nota fiscal e câmeras são simuladas. Pix e cartão usam o ambiente de testes do Mercado Pago (ou do PagBank, só para o Pix) e a porta usa o iDFace, quando configurados; sem isso, também são simulados.
 
 ## Como abrir
 

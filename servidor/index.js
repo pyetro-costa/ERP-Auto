@@ -24,14 +24,12 @@ if (exemplo) {
 } else {
   mkdirSync(PASTA_DADOS, { recursive: true });
   const leitor = (endereco) => endereco && criarLeitor({ endereco, usuario: config.idface_usuario, senha: config.idface_senha });
+  const pagBank = config.pagbank_token && criarPagBank({ token: config.pagbank_token });
+  const mercadoPago = config.mercadopago_token && criarMercadoPago({ token: config.mercadopago_token });
   const equipamentos = {
     fiscal: simulados.fiscal,
     // O que não tiver operadora configurada fica com o simulado, que vem por último.
-    pagamento: [
-      config.pagbank_token && criarPagBank({ token: config.pagbank_token }),
-      config.mercadopago_token && criarMercadoPago({ token: config.mercadopago_token }),
-      simulados.pagamento,
-    ].filter(Boolean),
+    pagamento: [...(config.pix_por === 'pagbank' ? [pagBank, mercadoPago] : [mercadoPago, pagBank]), simulados.pagamento].filter(Boolean),
     facial: portaReal ? criarFacial({ entrada: leitor(config.idface_entrada), saida: leitor(config.idface_saida) }) : simulados.facial,
   };
   loja = criarLoja({ banco: abrirBanco(join(PASTA_DADOS, 'loja.db')), equipamentos, nome: config.nome_loja });

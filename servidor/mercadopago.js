@@ -5,10 +5,11 @@ const BASE = 'https://api.mercadopago.com';
 const TERMINAL_DE_TESTE = 'NEWLAND_N950__SBX0000001';
 
 const SITUACAO = { processed: 'aprovado', failed: 'recusado', canceled: 'cancelado', refunded: 'cancelado', expired: 'expirado' };
-const TIPO = { debito: 'debit_card', credito: 'credit_card' };
+// "qr" mostra o QR Code do Pix na tela da própria maquininha.
+const TIPO = { pix: 'qr', debito: 'debit_card', credito: 'credit_card' };
 
 /**
- * Cartão na maquininha Point, pela API de Orders do Mercado Pago.
+ * Pix e cartão na maquininha Point, pela API de Orders do Mercado Pago.
  * https://www.mercadopago.com.br/developers/pt/docs/mp-point/payment-processing
  */
 export function criarMercadoPago({ token, terminal = TERMINAL_DE_TESTE, base = BASE, avisar = console.error }) {
@@ -67,7 +68,7 @@ export function criarMercadoPago({ token, terminal = TERMINAL_DE_TESTE, base = B
   }
 
   return {
-    metodos: ['debito', 'credito'],
+    metodos: ['pix', 'debito', 'credito'],
     aviso: 'Maquininha virtual do ambiente de testes do Mercado Pago.',
 
     async cobrar(pagamento) {
@@ -100,10 +101,13 @@ export function criarMercadoPago({ token, terminal = TERMINAL_DE_TESTE, base = B
       return { status: situacao(await buscar(referencia)) };
     },
 
-    async simular({ referencia }, aprovar) {
+    async simular({ referencia, metodo }, aprovar) {
       await chamar('POST', `/v1/orders/${encodeURIComponent(referencia)}/events`, {
-        corpo: { status: aprovar ? 'processed' : 'failed', payment_method_type: 'credit_card', installments: 1, payment_method_id: 'visa',
-          status_detail: aprovar ? 'accredited' : 'insufficient_amount' },
+        corpo: {
+          status: aprovar ? 'processed' : 'failed',
+          payment_method_type: TIPO[metodo],
+          ...({ credito: { payment_method_id: 'visa', installments: 1 }, debito: { payment_method_id: 'debvisa' } }[metodo]),
+        },
       });
     },
   };
