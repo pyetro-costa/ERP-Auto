@@ -53,7 +53,7 @@ const manutencao = setInterval(async () => {
 const rotas = criarRotas(loja, simulados, { portaReal });
 const servidores = [criarServidor({ tratar: rotas, senhaAdmin })];
 servidores[0].listen(config.porta_http, '127.0.0.1', () => {
-  console.log(`Sistema no ar: http://localhost:${config.porta_http}`);
+  console.log(`Sistema no ar: http://127.0.0.1:${config.porta_http}`);
   for (const { metodo, aviso } of loja.pagamento.descricao()) console.log(`Pagamento por ${metodo}: ${aviso}`);
   console.log(`Porta: ${portaReal ? `leitor em ${config.idface_entrada}` : 'simulada'}`);
   console.log('Nota fiscal e câmeras: simuladas. Não use para vender.');
@@ -65,8 +65,9 @@ if (portaReal) {
 }
 for (const servidor of servidores) {
   servidor.on('error', (erro) => {
-    console.error(erro.code === 'EADDRINUSE' ? `O sistema já está aberto (porta de rede ${erro.port} em uso).` : erro);
-    process.exit(1);
+    console.error(erro.code === 'EADDRINUSE' ? `A porta de rede ${erro.port} está em uso. O sistema já está aberto, ou outro programa a usa: rode instalar.bat para escolher outra.` : erro);
+    // 2 avisa ao manter.bat que abrir de novo não resolve.
+    process.exit(erro.code === 'EADDRINUSE' ? 2 : 1);
   });
 }
 

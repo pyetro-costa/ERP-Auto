@@ -10,6 +10,7 @@ export function criarRotas(loja, simulados, { portaReal = false } = {}) {
 
   const rotas = [
     ['GET', '/api/config', () => ({
+      sistema: 'erp-auto',
       nome: loja.nome,
       teste: true,
       pagamentos: loja.pagamento.descricao(),

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { lerConfig, salvarConfig } from './config.js';
 import { criarLeitor } from './idface.js';
+import { escolherPorta, sistemaNoAr } from './rede.js';
 import { criarMercadoPago } from './mercadopago.js';
 
 const tela = createInterface({ input: process.stdin, output: process.stdout });
@@ -62,6 +63,12 @@ if (config.idface_entrada) {
   await perguntar('Senha do iDFace', 'idface_senha', { segredo: true });
 }
 tela.close();
+if (await sistemaNoAr(config.porta_http)) {
+  console.log('\nO sistema está aberto. Feche a janela "ERP Auto" e abra de novo para as mudanças valerem.');
+} else {
+  config.porta_http = await escolherPorta(config.porta_http);
+  if (config.idface_entrada) config.porta_leitor = await escolherPorta(config.porta_leitor);
+}
 config.idface_chave ||= randomBytes(16).toString('hex');
 console.log(`\nConfiguração salva em ${salvarConfig(config)}`);
 

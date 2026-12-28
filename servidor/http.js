@@ -83,9 +83,9 @@ export function criarServidor({ tratar, senhaAdmin }) {
         trava.acertou('login');
         const ficha = randomBytes(32).toString('hex');
         sessoes.set(ficha, Date.now() + SESSAO_MS);
-        return responder(res, 200, {}, { 'set-cookie': `sessao=${ficha}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSAO_MS / 1000}` });
+        return responder(res, 200, {}, { 'set-cookie': `erpauto_sessao=${ficha}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSAO_MS / 1000}` });
       }
-      const ficha = /(?:^|;\s*)sessao=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1];
+      const ficha = /(?:^|;\s*)erpauto_sessao=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1];
       const admin = (sessoes.get(ficha) ?? 0) > Date.now();
       if (!admin) sessoes.delete(ficha);
       const resposta = await tratar({ metodo: req.method, caminho, corpo, admin });

@@ -15,7 +15,7 @@ npm start          # abre a loja
 npm test           # testes
 ```
 
-Abra http://localhost:3000.
+Abra o endereço que aparece no terminal.
 
 Senhas e tokens ficam na pasta de dados do computador (`servidor/config.js`), nunca no repositório.
 

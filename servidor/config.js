@@ -25,7 +25,7 @@ const PADRAO = {
   idface_senha: '',
   idface_chave: '',
   porta_http: 3000,
-  porta_leitor: 3001,
+  porta_leitor: 3901,
 };
 
 export function lerConfig() {
