@@ -25,7 +25,7 @@ if (exemplo) {
   mkdirSync(PASTA_DADOS, { recursive: true });
   const leitor = (endereco) => endereco && criarLeitor({ endereco, usuario: config.idface_usuario, senha: config.idface_senha });
   const pagBank = config.pagbank_token && criarPagBank({ token: config.pagbank_token });
-  const mercadoPago = config.mercadopago_token && criarMercadoPago({ token: config.mercadopago_token });
+  const mercadoPago = config.mercadopago_token && criarMercadoPago({ token: config.mercadopago_token, terminal: config.mercadopago_terminal });
   const equipamentos = {
     fiscal: simulados.fiscal,
     // O que não tiver operadora configurada fica com o simulado, que vem por último.

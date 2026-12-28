@@ -100,9 +100,14 @@ test('PagBank: token errado devolve a compra para o cliente tentar de novo', asy
 });
 
 async function mercadoPagoDeMentira(t) {
-  const estado = { pedidos: new Map(), cobrancas: 0, falhar: 0, naMaquininha: false };
+  const estado = { pedidos: new Map(), cobrancas: 0, falhar: 0, naMaquininha: false, producao: false, modo: 'STANDALONE' };
   const base = await escutar(t, ({ metodo, rota, corpo, cabecalhos }) => {
     const [, , , id, acao] = rota.split('/');
+    if (rota === '/terminals/v1/list') {
+      return [200, { data: { terminals: ['SBX0000001', 'N950NCB1'].map((n) => ({ id: `NEWLAND_N950__${n}`, operating_mode: estado.modo })) } }];
+    }
+    if (metodo === 'PATCH') { estado.modo = JSON.parse(corpo).terminals[0].operating_mode; return [200, {}]; }
+    if (acao === 'events' && estado.producao) return [403, {}];
     if (metodo === 'POST' && rota === '/v1/orders') {
       const chave = cabecalhos['x-idempotency-key'];
       if (!estado.pedidos.has(`ORD${chave}`)) {
@@ -134,6 +139,19 @@ test('Mercado Pago: cobra o cartão na maquininha, e o Pix aparece nela', async 
   const pix = await comprar('pix');
   assert.equal(pix.pagamento.copia_cola, null);
   assert.equal([...mp.estado.pedidos.values()][1].recebido.config.payment_method.default_type, 'qr');
+});
+
+test('Mercado Pago: só aceita maquininha real com token de testes comprovado', async (t) => {
+  const mp = await mercadoPagoDeMentira(t);
+  const [point] = mp.pagamento;
+  await point.exigirTokenDeTeste();
+  assert.match([...mp.estado.pedidos.values()][0].recebido.config.point.terminal_id, /SBX0000001$/, 'a prova não toca no aparelho');
+  const maquininhas = await point.listarMaquininhas();
+  assert.deepEqual(maquininhas.map((m) => m.id), ['NEWLAND_N950__N950NCB1']);
+  await point.ligarModoPdv(maquininhas[0].id);
+  assert.equal(mp.estado.modo, 'PDV');
+  mp.estado.producao = true;
+  await assert.rejects(point.exigirTokenDeTeste(), /recusou/);
 });
 
 test('cada forma de pagamento fica com a primeira operadora que a aceita', async (t) => {

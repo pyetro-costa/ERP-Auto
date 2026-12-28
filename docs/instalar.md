@@ -9,6 +9,8 @@ Serve para o computador de testes e para o totem. O sistema ainda está em teste
 
 Se o Windows avisar que protegeu o computador, clique em **Mais informações** e **Executar assim mesmo**. Se perguntar sobre a rede para o Node.js, permita em **redes privadas**: o iDFace precisa disso.
 
+Para usar a maquininha do Mercado Pago, siga depois [docs/maquininha.md](maquininha.md).
+
 ## Totem em tela cheia
 
 Abra **abrir-totem.bat**. Para sair, aperte `Alt+F4`. Para abrir sozinho ao ligar, aperte `Windows+R`, digite `shell:startup`, dê Enter e coloque ali um atalho para o arquivo.
