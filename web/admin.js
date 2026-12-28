@@ -16,6 +16,7 @@ export function montarAdmin(el, api) {
   let aviso = '';
   let formulario = null;
   let pedido = 0;
+  let loja = '';
 
   const carregar = {
     hoje: async () => ({ resumo: await api('GET', '/api/admin/resumo'), sefaz: await api('GET', '/api/simulador/sefaz') }),
@@ -103,7 +104,7 @@ export function montarAdmin(el, api) {
   };
 
   function desenhar() {
-    el.innerHTML = html`<div class="admin"><nav aria-label="Administração">${Object.entries(ABAS).map(([k, n]) => html`
+    el.innerHTML = html`<div class="admin"><b class="a-loja">${loja}</b><nav aria-label="Administração">${Object.entries(ABAS).map(([k, n]) => html`
         <button data-acao="aba" data-aba="${k}" ${k === aba ? 'aria-current="page"' : ''}>${n}</button>`)}</nav>
       ${aviso ? html`<p class="aviso" role="alert">${aviso}</p>` : ''}
       ${formulario ? html`<form data-envio="salvar" novalidate>${formularios[formulario.tipo](formulario.item)}
@@ -113,6 +114,7 @@ export function montarAdmin(el, api) {
 
   async function atualizar() {
     const meu = ++pedido;
+    loja ||= (await api('GET', '/api/config')).nome;
     const visita = aba === 'visitas' ? dados.visita : undefined;
     const novos = await carregar[aba]();
     if (meu !== pedido) return;
@@ -133,7 +135,7 @@ export function montarAdmin(el, api) {
 
   function entrar() {
     formulario = { tipo: 'login' };
-    el.innerHTML = html`<div class="admin"><form data-envio="login"><h2>Administração</h2>
+    el.innerHTML = html`<div class="admin"><form data-envio="login"><h2>Administração ${loja}</h2>
       <label>Senha<input id="f-senha" type="password" name="senha" autocomplete="current-password"></label><button class="principal">Entrar</button></form></div>`;
   }
 

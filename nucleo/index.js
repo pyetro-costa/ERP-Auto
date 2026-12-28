@@ -8,11 +8,14 @@ import { ErroNegocio } from './util.js';
 
 export const CAMERAS_PADRAO = ['Entrada', 'Corredor', 'Geladeiras', 'Caixa', 'Lado de fora'];
 
+/** Nome usado quando a configuração não traz outro. */
+export const NOME_LOJA = 'Coroados To Go';
+
 /**
  * Monta as regras da loja sobre um banco e um conjunto de equipamentos.
  * Não depende de Node nem de navegador, por isso a demonstração usa este mesmo código.
  */
-export function criarLoja({ banco, equipamentos, agora = () => new Date(), nome = 'Mini Mercado', fuso = 'America/Sao_Paulo' }) {
+export function criarLoja({ banco, equipamentos, agora = () => new Date(), nome = NOME_LOJA, fuso = 'America/Sao_Paulo' }) {
   prepararBanco(banco);
   if (!banco.um('SELECT id FROM cameras LIMIT 1')) {
     for (const camera of CAMERAS_PADRAO) banco.rodar('INSERT INTO cameras (nome) VALUES (?)', camera);

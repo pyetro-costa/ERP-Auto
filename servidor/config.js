@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { NOME_LOJA } from '../nucleo/index.js';
 
 // No Windows os dados ficam fora da pasta do programa: dá para trocar a versão sem perder vendas nem senhas.
 export const PASTA_DADOS = process.env.PASTA_DADOS
@@ -9,7 +10,7 @@ export const PASTA_DADOS = process.env.PASTA_DADOS
 const arquivo = join(PASTA_DADOS, 'config.json');
 
 const PADRAO = {
-  nome_loja: 'Mini Mercado',
+  nome_loja: NOME_LOJA,
   senha_admin: '',
   pagbank_token: '',
   mercadopago_token: '',

@@ -1,6 +1,6 @@
 # ERP Auto
 
-Sistema de um mini mercado sem atendente, em container: porta com rosto ou código, totem de autoatendimento, estoque, vendas, visitas e câmeras.
+Sistema da Coroados To Go, um mini mercado sem atendente em container: porta com rosto ou código, totem de autoatendimento, estoque, vendas, visitas e câmeras.
 
 **Em teste, ainda não serve para vender.** Nota fiscal e câmeras são simuladas. Pix e cartão usam o ambiente de testes do Mercado Pago (ou do PagBank, só para o Pix) e a porta usa o iDFace, quando configurados; sem isso, também são simulados.
 

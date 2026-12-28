@@ -55,6 +55,7 @@ input,select{min-height:46px;padding:8px 12px;border:1px solid var(--fraco);bord
 .admin td button{margin:2px 0}#tela-admin{scroll-margin-top:60px}
 .admin{padding:20px max(3vw,16px) 40px;max-width:1240px;margin:auto;display:grid;gap:22px}
 .admin nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid var(--ink)}.admin nav button{border:0;border-radius:6px 6px 0 0;padding-inline:14px}.admin nav [aria-current]{background:var(--ink);color:var(--bg);font-weight:600}
+.a-loja{font:700 30px/1 "Barlow Condensed","Arial Narrow",Barlow,sans-serif}
 .admin>.principal{justify-self:start}
 .a-total{background:var(--amarelo);color:var(--tinta);padding:22px 26px}.a-duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:32px}.a-duas h2{margin-bottom:10px}
 .alertas button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--linha);border-radius:0;padding:10px 0}.alertas button:hover{text-decoration:underline}

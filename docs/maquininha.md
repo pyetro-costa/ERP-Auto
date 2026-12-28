@@ -2,7 +2,7 @@
 
 Faça primeiro a [instalação no Windows](instalar.md). Nesta fase o sistema só aceita token de testes, e nenhum cartão ou Pix é cobrado. Não use a maquininha do totem para vendas de verdade enquanto isso.
 
-1. **Crie a aplicação.** Em [Suas integrações](https://www.mercadopago.com.br/developers/panel/app), crie uma aplicação do tipo **Point**. Em **Credenciais**, escolha o ambiente **Teste** e copie o **Access Token**.
+1. **Crie a aplicação.** Em [Suas integrações](https://www.mercadopago.com.br/developers/panel/app), crie uma aplicação do tipo **Point**. Com o ambiente **Teste** selecionado, clique em **Ativar credenciais**. Depois abra **Credenciais** no menu e copie o **Access Token**.
 2. **Crie a loja e o caixa** na conta do Mercado Pago, seguindo o [guia oficial](https://www.mercadopago.com.br/developers/pt/docs/mp-point/configure-terminal). Cada caixa aceita uma maquininha só.
 3. **Ligue a maquininha.** Conecte-a ao Wi-Fi, leia o QR Code da tela dela com o aplicativo do Mercado Pago e escolha a loja e o caixa. O guia recomenda que ela fique ligada às credenciais de teste.
 4. **Rode `instalar.bat`** e cole o token. O sistema confere se ele é mesmo de testes, mostra as maquininhas da conta e liga a que você escolher.

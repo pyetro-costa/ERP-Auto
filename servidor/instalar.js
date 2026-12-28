@@ -41,7 +41,7 @@ async function escolherMaquininha() {
   }
 }
 
-console.log('\nConfiguração do mini mercado');
+console.log('\nConfiguração da loja');
 console.log('Aperte Enter para manter ou pular. Digite - para apagar. As respostas ficam só neste computador.\n');
 await perguntar('Nome da loja', 'nome_loja');
 do {
