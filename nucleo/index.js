@@ -1,4 +1,4 @@
-import { ESQUEMA } from './esquema.js';
+import { prepararBanco } from './esquema.js';
 import { criarCaixa } from './caixa.js';
 import { criarEstoque } from './estoque.js';
 import { criarPortaria } from './portaria.js';
@@ -12,7 +12,7 @@ export const CAMERAS_PADRAO = ['Entrada', 'Corredor', 'Geladeiras', 'Caixa', 'La
  * Não depende de Node nem de navegador, por isso a demonstração usa este mesmo código.
  */
 export function criarLoja({ banco, equipamentos, agora = () => new Date(), nome = 'Mini Mercado', fuso = 'America/Sao_Paulo' }) {
-  banco.exec(ESQUEMA);
+  prepararBanco(banco);
   if (!banco.um('SELECT id FROM cameras LIMIT 1')) {
     for (const camera of CAMERAS_PADRAO) banco.rodar('INSERT INTO cameras (nome) VALUES (?)', camera);
   }
@@ -33,5 +33,5 @@ export function criarLoja({ banco, equipamentos, agora = () => new Date(), nome 
       });
     },
   };
-  return { nome, fuso, banco, estoque, portaria, caixa, relatorios, cameras };
+  return { nome, fuso, metodos: equipamentos.pagamento.metodos, banco, estoque, portaria, caixa, relatorios, cameras };
 }

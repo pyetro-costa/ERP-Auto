@@ -1,11 +1,11 @@
-import { dinheiro, html, ligar, teclado, teclar } from './comum.js';
+import { dinheiro, html, ligar, qrCode, teclado, teclar } from './comum.js';
 
 const PARADO_MS = 90_000;
 const AVISO_MS = 20_000;
 const METODOS = { pix: 'Pix', debito: 'Cartão de débito', credito: 'Cartão de crédito' };
 
 export function montarTotem(el, api) {
-  let config = { nome: '', simulado: false };
+  let config = { nome: '', metodos: [] };
   let prateleira = [];
   let venda = null;
   let tela = 'inicio';
@@ -22,7 +22,7 @@ export function montarTotem(el, api) {
       <section class="t-inicio">
         <div>
           <h1>Passe o primeiro produto no leitor</h1>
-          <p>Ou toque no botão para começar. Aceitamos Pix e cartão.</p>
+          <p>Ou toque no botão para começar. Aceitamos ${config.metodos.length > 1 ? 'Pix e cartão' : 'Pix'}.</p>
           <button class="principal" data-acao="comecar">Começar a compra</button>
         </div>
       </section>`,
@@ -45,8 +45,8 @@ export function montarTotem(el, api) {
         <aside class="t-total">
           <p>Total</p>
           <output>${dinheiro(venda.total_centavos)}</output>
-          <div class="t-pagar">${Object.entries(METODOS).map(([m, nome]) => html`
-            <button class="principal" data-acao="pagar" data-metodo="${m}" ${venda.itens.length ? '' : 'disabled'}>${nome}</button>`)}</div>
+          <div class="t-pagar">${config.metodos.map((m) => html`
+            <button class="principal" data-acao="pagar" data-metodo="${m}" ${venda.itens.length ? '' : 'disabled'}>${METODOS[m]}</button>`)}</div>
           <button class="secundario" data-acao="digitar">Digitar código de barras</button>
           <button class="secundario" data-acao="cancelar">Cancelar compra</button>
         </aside>
@@ -74,9 +74,10 @@ export function montarTotem(el, api) {
       <section class="t-foco">
         <h1>${venda.pagamento?.metodo === 'pix' ? 'Abra o app do banco e leia o código' : 'Aproxime ou insira o cartão na maquininha'}</h1>
         <output>${dinheiro(venda.total_centavos)}</output>
-        ${venda.pagamento?.metodo === 'pix' ? html`<div class="qr" role="img" aria-label="Lugar do QR Code do Pix"><span>QR Code do Pix<br>${config.simulado ? '(simulado)' : ''}</span></div>` : ''}
+        ${venda.pagamento?.metodo === 'pix' ? html`${venda.pagamento.copia_cola ? qrCode(venda.pagamento.copia_cola) : ''}
+          <p>${config.pagamento_simulado ? 'Código simulado, não é um Pix de verdade.' : config.aviso_pagamento}</p>` : ''}
         <p>Esperando o pagamento…</p>
-        ${config.simulado ? html`<div class="simular"><p>Simulação: faça o papel da operadora</p><div class="linha">
+        ${config.pagamento_simulado ? html`<div class="simular"><p>Simulação: faça o papel da operadora</p><div class="linha">
           <button data-acao="simular" data-aprovar="1">Aprovar pagamento</button><button data-acao="simular">Recusar</button></div></div>` : ''}
         <button class="secundario" data-acao="desistir">Voltar e trocar a forma</button>
       </section>`,
@@ -86,7 +87,7 @@ export function montarTotem(el, api) {
         <h1>Pagamento aprovado. Boa semana!</h1>
         <output>${dinheiro(venda.total_centavos)}</output>
         <p>Compra ${venda.numero}. ${venda.nota?.status === 'autorizada'
-          ? `Nota fiscal emitida${config.simulado ? ' (simulada, sem valor fiscal)' : ''}.` : 'Sua nota fiscal será emitida em instantes.'}</p>
+          ? `Nota fiscal emitida${config.teste ? ' (simulada, sem valor fiscal)' : ''}.` : 'Sua nota fiscal será emitida em instantes.'}</p>
         <button class="principal" data-acao="inicio">Concluir</button>
       </section>`,
   };
@@ -100,7 +101,7 @@ export function montarTotem(el, api) {
         ${restante ? html`<div class="aviso" role="alert">Ainda está aí? A compra será cancelada em ${restante} segundos.
           <button data-acao="continuar">Continuar comprando</button></div>` : ''}
         ${telas[tela]()}
-        ${config.simulado && ['inicio', 'compra'].includes(tela) ? html`
+        ${config.teste && ['inicio', 'compra'].includes(tela) ? html`
           <div class="prateleira"><p>Simulação: toque na etiqueta para passar o produto no leitor</p>
             <div>${prateleira.map((p) => html`<button class="etiqueta" data-acao="passar" data-codigo="${p.codigo_barras}">
               <span>${p.nome}</span><b>${dinheiro(p.preco_centavos)}</b>${p.maior_idade ? html`<i>18+</i>` : ''}</button>`)}</div></div>` : ''}
@@ -222,7 +223,7 @@ export function montarTotem(el, api) {
   return {
     async atualizar() {
       config = await api('GET', '/api/config');
-      if (config.simulado) prateleira = await api('GET', '/api/simulador/produtos');
+      if (config.teste) prateleira = await api('GET', '/api/simulador/produtos');
       desenhar();
     },
   };

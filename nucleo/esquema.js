@@ -1,5 +1,5 @@
 // Valores em dinheiro são sempre centavos inteiros. Datas são texto ISO em UTC.
-export const ESQUEMA = `
+const ESQUEMA = `
 CREATE TABLE IF NOT EXISTS clientes (
   id INTEGER PRIMARY KEY,
   nome TEXT NOT NULL,
@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS clientes (
   codigo TEXT NOT NULL UNIQUE,
   -- Só a referência do cadastro no leitor. Foto e biometria não entram neste banco.
   facial_id TEXT UNIQUE,
+  -- 1 quando o leitor da porta já conhece o código desta pessoa.
+  no_leitor INTEGER NOT NULL DEFAULT 0,
   consentimento_em TEXT,
   bloqueado INTEGER NOT NULL DEFAULT 0,
   criado_em TEXT NOT NULL
@@ -90,6 +92,8 @@ CREATE TABLE IF NOT EXISTS pagamentos (
   -- 'estornar': o dinheiro entrou depois de a venda ter sido cancelada.
   status TEXT NOT NULL CHECK (status IN ('pendente', 'aprovado', 'recusado', 'cancelado', 'expirado', 'erro', 'estornar')),
   copia_cola TEXT,
+  -- Identificação da cobrança na operadora, para consultar mesmo depois de reiniciar.
+  referencia TEXT,
   criado_em TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS um_pagamento_pendente ON pagamentos(venda_id) WHERE status = 'pendente';
@@ -101,3 +105,18 @@ CREATE TABLE IF NOT EXISTS notas (
   erro TEXT
 );
 `;
+
+const COLUNAS_NOVAS = [
+  ['clientes', 'no_leitor', 'INTEGER NOT NULL DEFAULT 0'],
+  ['pagamentos', 'referencia', 'TEXT'],
+];
+
+/** Cria as tabelas e completa bancos feitos por versões anteriores. */
+export function prepararBanco(banco) {
+  banco.exec(ESQUEMA);
+  for (const [tabela, coluna, tipo] of COLUNAS_NOVAS) {
+    if (!banco.todos(`PRAGMA table_info(${tabela})`).some((c) => c.name === coluna)) {
+      banco.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+    }
+  }
+}

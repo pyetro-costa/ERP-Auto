@@ -1,47 +1,79 @@
 import { mkdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import { abrirBanco } from './banco.js';
+import { PASTA_DADOS, lerConfig } from './config.js';
 import { criarServidor } from './http.js';
+import { criarFacial, criarLeitor, criarServidorLeitor } from './idface.js';
+import { criarPagBank } from './pagbank.js';
 import { criarLoja } from '../nucleo/index.js';
 import { criarLojaExemplo } from '../nucleo/exemplo.js';
 import { criarRotas } from '../nucleo/rotas.js';
 import { criarSimulados } from '../nucleo/simulados.js';
 
 const exemplo = process.argv.includes('--exemplo');
-const porta = Number(process.env.PORTA ?? 3000);
-const endereco = process.env.ENDERECO ?? '127.0.0.1';
-const senhaAdmin = process.env.SENHA_ADMIN || randomBytes(4).toString('hex');
+const config = lerConfig();
+const senhaAdmin = config.senha_admin || randomBytes(4).toString('hex');
+const pagamentoReal = !exemplo && Boolean(config.pagbank_token);
+const portaReal = !exemplo && Boolean(config.idface_entrada);
 
 const simulados = criarSimulados();
 let loja;
 if (exemplo) {
   loja = await criarLojaExemplo({ banco: abrirBanco(':memory:'), simulados });
 } else {
-  mkdirSync('dados', { recursive: true });
-  loja = criarLoja({ banco: abrirBanco('dados/loja.db'), equipamentos: simulados, nome: process.env.NOME_LOJA, fuso: process.env.FUSO });
+  mkdirSync(PASTA_DADOS, { recursive: true });
+  const leitor = (endereco) => endereco && criarLeitor({ endereco, usuario: config.idface_usuario, senha: config.idface_senha });
+  const equipamentos = {
+    fiscal: simulados.fiscal,
+    pagamento: pagamentoReal ? criarPagBank({ token: config.pagbank_token }) : simulados.pagamento,
+    facial: portaReal ? criarFacial({ entrada: leitor(config.idface_entrada), saida: leitor(config.idface_saida) }) : simulados.facial,
+  };
+  loja = criarLoja({ banco: abrirBanco(join(PASTA_DADOS, 'loja.db')), equipamentos, nome: config.nome_loja });
 }
 
+const tarefas = [
+  () => loja.portaria.encerrarEsquecidas(),
+  () => loja.caixa.resolverPendentes(),
+  () => loja.caixa.processarNotas(),
+  () => loja.portaria.sincronizarLeitor(),
+];
+let cuidando = false;
 const manutencao = setInterval(async () => {
-  try {
-    loja.portaria.encerrarEsquecidas();
-    await loja.caixa.resolverPendentes();
-    await loja.caixa.processarNotas();
-  } catch (erro) {
-    console.error('Falha na rotina de pendências:', erro);
-  }
+  if (cuidando) return;
+  cuidando = true;
+  // Uma tarefa com problema, como o leitor desligado, não impede as outras.
+  for (const tarefa of tarefas) await Promise.resolve().then(tarefa).catch((erro) => console.error(`Pendência: ${erro.message}`));
+  cuidando = false;
 }, 30_000);
 
-const servidor = criarServidor({ tratar: criarRotas(loja, simulados), senhaAdmin });
-servidor.listen(porta, endereco, () => {
-  console.log(`Sistema no ar: http://localhost:${porta}`);
-  console.log('Pagamento, nota fiscal, porta e câmeras estão SIMULADOS. Não use para vender.');
-  if (!process.env.SENHA_ADMIN) console.log(`Senha da administração (muda a cada início): ${senhaAdmin}`);
+const rotas = criarRotas(loja, simulados, {
+  pagamentoReal, portaReal, avisoPagamento: pagamentoReal ? 'Ambiente de testes do PagBank. Não pague com dinheiro de verdade.' : '',
 });
+const servidores = [criarServidor({ tratar: rotas, senhaAdmin })];
+servidores[0].listen(config.porta_http, '127.0.0.1', () => {
+  console.log(`Sistema no ar: http://localhost:${config.porta_http}`);
+  console.log(`Pagamento: ${pagamentoReal ? 'Pix no ambiente de testes do PagBank' : 'simulado'}`);
+  console.log(`Porta: ${portaReal ? `leitor em ${config.idface_entrada}` : 'simulada'}`);
+  console.log('Nota fiscal e câmeras: simuladas. Não use para vender.');
+  if (!config.senha_admin) console.log(`Senha da administração (muda a cada início): ${senhaAdmin}`);
+});
+if (portaReal) {
+  if (!config.idface_chave) throw new Error('Falta ligar o leitor a este computador. Rode: npm run instalar');
+  servidores.push(criarServidorLeitor({ portaria: loja.portaria, chave: config.idface_chave }).listen(config.porta_leitor, '0.0.0.0'));
+}
+for (const servidor of servidores) {
+  servidor.on('error', (erro) => {
+    console.error(erro.code === 'EADDRINUSE' ? `O sistema já está aberto (porta de rede ${erro.port} em uso).` : erro);
+    process.exit(1);
+  });
+}
 
 for (const sinal of ['SIGINT', 'SIGTERM']) {
-  process.on(sinal, () => {
+  process.on(sinal, async () => {
     clearInterval(manutencao);
-    servidor.close(() => { loja.banco.fechar(); process.exit(0); });
-    servidor.closeAllConnections();
+    await Promise.all(servidores.map((s) => new Promise((ok) => { s.close(ok); s.closeAllConnections(); })));
+    loja.banco.fechar();
+    process.exit(0);
   });
 }

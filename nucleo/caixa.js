@@ -1,6 +1,8 @@
 import { ErroNegocio, inteiro } from './util.js';
 
 const VALIDADE_PAGAMENTO_MS = 3 * 60_000;
+// Depois de cancelado, um Pix ainda pode ser pago por quem já leu o código.
+const VIGIAR_CANCELADO_MS = 30 * 60_000;
 
 export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fiscal }) {
   function obter(id) {
@@ -95,7 +97,7 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
 
   async function encerrarPagamento(pg, motivo) {
     // A operadora dá a palavra final: se já aprovou, a compra é concluída.
-    const { status } = await pagamento.cancelar(pg.id);
+    const { status } = await pagamento.cancelar(pg);
     aplicarResultado(pg.id, status === 'aprovado' ? 'aprovado' : motivo);
     if (status === 'aprovado') await processarNotas();
   }
@@ -153,7 +155,7 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
     },
 
     async pagar(id, metodo) {
-      if (!['pix', 'debito', 'credito'].includes(metodo)) throw new ErroNegocio('Escolha Pix, débito ou crédito.');
+      if (!pagamento.metodos.includes(metodo)) throw new ErroNegocio('Esta forma de pagamento não está disponível.');
       const pagamentoId = crypto.randomUUID();
       const valor = banco.transacao(() => {
         const venda = exigirAberta(id);
@@ -168,12 +170,15 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
         return soma;
       });
       try {
-        const { copia_cola: copiaCola = null } = await pagamento.cobrar({ id: pagamentoId, metodo, valor_centavos: valor });
-        banco.rodar('UPDATE pagamentos SET copia_cola = ? WHERE id = ?', copiaCola, pagamentoId);
+        const { referencia, copia_cola: copiaCola = null } = await pagamento.cobrar({
+          id: pagamentoId, metodo, valor_centavos: valor, itens: itens(id),
+          expira_em: new Date(agora().getTime() + VALIDADE_PAGAMENTO_MS).toISOString(),
+        });
+        banco.rodar('UPDATE pagamentos SET copia_cola = ?, referencia = ? WHERE id = ?', copiaCola, referencia, pagamentoId);
       } catch {
         // Sem resposta não quer dizer sem cobrança. Só libera a compra depois de cancelar na operadora;
         // se nem isso funcionar, o pagamento segue pendente e a consulta seguinte resolve.
-        await encerrarPagamento({ id: pagamentoId }, 'erro').catch(() => {});
+        await encerrarPagamento({ id: pagamentoId, referencia: null }, 'erro').catch(() => {});
       }
       return ver(id);
     },
@@ -181,7 +186,7 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
     async consultar(id) {
       const pg = pendente(id);
       if (pg) {
-        const { status } = await pagamento.consultar(pg.id);
+        const { status } = await pagamento.consultar(pg);
         aplicarResultado(pg.id, status);
         const idade = agora().getTime() - new Date(pg.criado_em).getTime();
         if (status === 'pendente' && idade > VALIDADE_PAGAMENTO_MS) await encerrarPagamento(pg, 'expirado');
@@ -207,6 +212,12 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
     async resolverPendentes() {
       for (const { venda_id: id } of banco.todos("SELECT venda_id FROM pagamentos WHERE status = 'pendente'")) {
         await this.consultar(id).catch(() => {});
+      }
+      const desde = new Date(agora().getTime() - VIGIAR_CANCELADO_MS).toISOString();
+      for (const pg of banco.todos(
+        "SELECT * FROM pagamentos WHERE status IN ('cancelado', 'expirado') AND referencia IS NOT NULL AND criado_em >= ?", desde)) {
+        const { status } = await pagamento.consultar(pg).catch(() => ({ status: 'pendente' }));
+        if (status === 'aprovado') aplicarResultado(pg.id, 'aprovado');
       }
     },
   };

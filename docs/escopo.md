@@ -1,9 +1,12 @@
 # Escopo da primeira versão
 
-## Suposições (confirmar com o Pyetro)
+## Confirmado pelo Pyetro
 
-- Uma loja só, e todo produto tem código de barras. Nada é vendido por peso.
-- Só Pix e cartão, sem dinheiro.
+- Todo produto tem código de barras, sem venda por peso. Pagamento só por Pix e cartão, sem dinheiro.
+
+## Suposições (falta confirmar)
+
+- Uma loja só.
 - O dono cadastra os clientes. O autocadastro pelo celular fica para depois.
 - O sistema roda no container e grava no próprio local. A queda da internet para o pagamento, mas não a porta nem o registro.
 
@@ -24,16 +27,23 @@ Cada equipamento é um objeto com poucos métodos (modelo em `nucleo/simulados.j
 
 | Peça | Métodos |
 | --- | --- |
-| Pagamento | `cobrar`, `consultar`, `cancelar`. O `id` serve de chave para não repetir a cobrança |
+| Pagamento | `metodos`, `cobrar`, `consultar`, `cancelar`. O `id` identifica a cobrança e a `referencia` é a da operadora |
 | Nota fiscal | `emitir`. Precisa aceitar repetição da mesma venda sem emitir duas notas |
-| Leitor facial | `cadastrar`, `remover` |
-| Porta | `abrir` |
+| Leitor facial | `sincronizar` (nome e código), `cadastrar` (rosto), `remover` (rosto) |
 
 O leitor avisa o sistema por `portaria.identificar`, e as câmeras por `cameras.registrar`.
 
+## A confirmar com os aparelhos e serviços reais
+
+Escrito a partir da documentação e testado só com servidores de mentira:
+
+- **PagBank:** dados do comprador em venda anônima (hoje vai o comprador de exemplo da documentação), cancelamento de Pix em espera e como simular o pagamento no ambiente de testes.
+- **iDFace Pro:** ação que abre a porta (`sec_box`, id 65793), nomes dos ajustes aceitos, cadastro remoto e aviso do botão de saída.
+- **Cartão:** sem integração ainda. O PlugPag para Windows só atende a Moderninha Pro antiga, e o repositório oficial diz que novas integrações estão indisponíveis. A Smart 2 exige um aplicativo Android aprovado pelo PagBank.
+
 ## O que falta antes de vender
 
-1. Ligar pagamento, leitor, porta e câmeras, com autenticação de cada aparelho.
+1. Validar PagBank e iDFace reais, homologar no PagBank com conta de CNPJ, e ligar cartão e câmeras.
 2. NFC-e: certificado, dados fiscais de cada produto e regime da empresa, definidos com o contador.
 3. Tirar as rotas `/api/simulador` do ar e criar usuários com senha própria.
 4. Cópia de segurança automática fora do container e aviso no celular.

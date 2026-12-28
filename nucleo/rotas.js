@@ -1,7 +1,7 @@
 import { ErroNegocio } from './util.js';
 
 /** Recebe { metodo, caminho, corpo, admin } e devolve { status, corpo }. Serve ao servidor e à demonstração. */
-export function criarRotas(loja, simulados) {
+export function criarRotas(loja, simulados, { pagamentoReal = false, portaReal = false, avisoPagamento = '' } = {}) {
   const { caixa, estoque, portaria, relatorios, cameras, banco } = loja;
   const movimento = (nome) => {
     const camera = banco.um('SELECT id FROM cameras WHERE nome = ? AND online = 1', nome);
@@ -9,7 +9,14 @@ export function criarRotas(loja, simulados) {
   };
 
   const rotas = [
-    ['GET', '/api/config', () => ({ nome: loja.nome, fuso: loja.fuso, simulado: true })],
+    ['GET', '/api/config', () => ({
+      nome: loja.nome,
+      teste: true,
+      metodos: loja.metodos,
+      pagamento_simulado: !pagamentoReal,
+      porta_simulada: !portaReal,
+      aviso_pagamento: avisoPagamento,
+    })],
 
     ['POST', '/api/vendas', () => { movimento('Caixa'); return caixa.abrir(); }],
     ['GET', '/api/vendas/:id', (p) => caixa.ver(p.id)],
@@ -29,6 +36,7 @@ export function criarRotas(loja, simulados) {
     ['GET', '/api/admin/clientes', () => portaria.listarClientes()],
     ['POST', '/api/admin/clientes', (p, c) => portaria.criarCliente(c)],
     ['PUT', '/api/admin/clientes/:id', (p, c) => portaria.bloquear(Number(p.id), c.bloqueado)],
+    ['POST', '/api/admin/clientes/:id/facial', (p, c) => portaria.cadastrarFacial(Number(p.id), c.consentimento)],
     ['DELETE', '/api/admin/clientes/:id/facial', (p) => portaria.removerFacial(Number(p.id))],
     ['GET', '/api/admin/vendas', () => relatorios.listarVendas()],
     ['POST', '/api/admin/notas', async () => { await caixa.processarNotas(); return relatorios.resumo(); }],
@@ -38,7 +46,7 @@ export function criarRotas(loja, simulados) {
   ];
 
   // Fazem o papel do leitor facial, da maquininha e das câmeras enquanto eles não existem.
-  if (simulados) {
+  if (!portaReal) {
     rotas.push(
       ['GET', '/api/simulador/porta', () => ({
         clientes: portaria.listarClientes().map(({ id, nome, facial_id, codigo, bloqueado }) => ({ id, nome, facial_id, codigo, bloqueado })),
@@ -51,22 +59,28 @@ export function criarRotas(loja, simulados) {
         if (resultado.liberado && c.leitor === 'entrada') movimento('Corredor');
         return resultado;
       }],
-      ['GET', '/api/simulador/produtos', () => estoque.listar().filter((x) => x.ativo)
-        .map(({ codigo_barras, nome, preco_centavos, maior_idade }) => ({ codigo_barras, nome, preco_centavos, maior_idade }))],
+    );
+  }
+  if (!pagamentoReal) {
+    rotas.push(
       ['POST', '/api/simulador/pagamento', async (p, c) => {
         const pg = banco.um("SELECT id FROM pagamentos WHERE venda_id = ? AND status = 'pendente'", String(c.venda));
         if (pg) simulados.responder(pg.id, c.aprovar ? 'aprovado' : 'recusado');
         return caixa.consultar(String(c.venda));
       }],
-      ['POST', '/api/simulador/camera', (p, c) => { cameras.registrar(c.id, c.tipo); return relatorios.listarCameras(); }],
-      ['POST', '/api/simulador/sefaz', async (p, c) => {
-        simulados.sefazFora = Boolean(c.fora);
-        if (!simulados.sefazFora) await caixa.processarNotas();
-        return { fora: simulados.sefazFora };
-      }],
-      ['GET', '/api/simulador/sefaz', () => ({ fora: simulados.sefazFora })],
     );
   }
+  rotas.push(
+    ['GET', '/api/simulador/produtos', () => estoque.listar().filter((x) => x.ativo)
+      .map(({ codigo_barras, nome, preco_centavos, maior_idade }) => ({ codigo_barras, nome, preco_centavos, maior_idade }))],
+    ['POST', '/api/simulador/camera', (p, c) => { cameras.registrar(c.id, c.tipo); return relatorios.listarCameras(); }],
+    ['POST', '/api/simulador/sefaz', async (p, c) => {
+      simulados.sefazFora = Boolean(c.fora);
+      if (!simulados.sefazFora) await caixa.processarNotas();
+      return { fora: simulados.sefazFora };
+    }],
+    ['GET', '/api/simulador/sefaz', () => ({ fora: simulados.sefazFora })],
+  );
 
   const compiladas = rotas.map(([metodo, modelo, acao]) => ({
     metodo, acao, admin: modelo.startsWith('/api/admin/'),

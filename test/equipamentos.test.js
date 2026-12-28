@@ -1,0 +1,190 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { abrirBanco } from '../servidor/banco.js';
+import { criarFacial, criarLeitor, criarServidorLeitor } from '../servidor/idface.js';
+import { criarPagBank } from '../servidor/pagbank.js';
+import { criarLoja } from '../nucleo/index.js';
+import { criarSimulados } from '../nucleo/simulados.js';
+
+// Servidores de mentira, escritos a partir da documentação dos fabricantes. Provam que as peças
+// se encaixam, não que os aparelhos e o PagBank respondem exatamente assim.
+async function escutar(t, tratar) {
+  const servidor = createServer(async (req, res) => {
+    let corpo = '';
+    for await (const parte of req) corpo += parte;
+    const url = new URL(req.url, 'http://x');
+    const [status, resposta] = tratar({ metodo: req.method, rota: url.pathname, consulta: url.searchParams, corpo, cabecalhos: req.headers });
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(resposta === undefined ? '' : JSON.stringify(resposta));
+  });
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  t.after(() => { servidor.close(); servidor.closeAllConnections(); });
+  return `http://127.0.0.1:${servidor.address().port}`;
+}
+
+async function pagBankDeMentira(t) {
+  const estado = { pedidos: new Map(), cancelamentos: 0, cancelaPendente: true };
+  const base = await escutar(t, ({ metodo, rota, corpo, cabecalhos }) => {
+    if (cabecalhos.authorization !== 'Bearer ficha') return [401, { error_messages: [{ code: '40001' }] }];
+    if (metodo === 'POST' && rota === '/orders') {
+      const c = JSON.parse(corpo);
+      const id = `ORDE_${estado.pedidos.size + 1}`;
+      estado.pedidos.set(id, { id, recebido: c, charges: [{ ...c.charges[0], id: `CHAR_${id}`, status: 'WAITING', qr_code: { text: `000201-${id}` } }] });
+      return [201, estado.pedidos.get(id)];
+    }
+    if (metodo === 'GET') return estado.pedidos.has(rota.split('/')[2]) ? [200, estado.pedidos.get(rota.split('/')[2])] : [404, {}];
+    estado.cancelamentos++;
+    if (!estado.cancelaPendente) return [400, {}];
+    [...estado.pedidos.values()].map((p) => p.charges[0]).find((c) => c.id === rota.split('/')[2]).status = 'CANCELED';
+    return [201, {}];
+  });
+  const mudar = (status) => { [...estado.pedidos.values()].at(-1).charges[0].status = status; };
+  return { estado, mudar, pagamento: criarPagBank({ token: 'ficha', base, avisar() {} }) };
+}
+
+function lojaCom(equipamentos) {
+  const relogio = { ms: Date.parse('2027-01-10T15:00:00Z') };
+  const loja = criarLoja({ banco: abrirBanco(':memory:'), equipamentos: { ...criarSimulados(), ...equipamentos }, agora: () => new Date(relogio.ms) });
+  loja.estoque.criar({ codigo_barras: '2001', nome: 'Água', preco_centavos: 350 });
+  const comprar = async () => {
+    const { id } = loja.caixa.abrir();
+    loja.caixa.adicionar(id, '2001');
+    return loja.caixa.pagar(id, 'pix');
+  };
+  return { loja, relogio, comprar };
+}
+
+test('PagBank: cria o Pix com o valor certo e conclui quando ele é pago', async (t) => {
+  const pb = await pagBankDeMentira(t);
+  const { loja, comprar } = lojaCom({ pagamento: pb.pagamento });
+  const venda = await comprar();
+  assert.equal(venda.pagamento.copia_cola, '000201-ORDE_1');
+  const { charges: [c], items } = pb.estado.pedidos.get('ORDE_1').recebido;
+  assert.deepEqual([c.amount, c.payment_method.type, items[0].unit_amount], [{ value: 350, currency: 'BRL' }, 'PIX', 350]);
+  assert.equal(c.payment_method.pix.expiration_date, '2027-01-10T15:03:00.000Z');
+  assert.equal((await loja.caixa.consultar(venda.id)).status, 'aguardando');
+  pb.mudar('PAID');
+  assert.equal((await loja.caixa.consultar(venda.id)).status, 'paga');
+  await assert.rejects(loja.caixa.pagar(loja.caixa.abrir().id, 'credito'), /não está disponível/);
+});
+
+test('PagBank: desistir de um Pix já pago conclui a venda, sem devolver o dinheiro', async (t) => {
+  const pb = await pagBankDeMentira(t);
+  const { loja, comprar } = lojaCom({ pagamento: pb.pagamento });
+  const { id } = await comprar();
+  pb.mudar('PAID');
+  assert.equal((await loja.caixa.cancelarPagamento(id)).status, 'paga');
+  assert.equal(pb.estado.cancelamentos, 0);
+});
+
+test('PagBank: Pix pago depois do cancelamento aparece para devolver', async (t) => {
+  const pb = await pagBankDeMentira(t);
+  pb.estado.cancelaPendente = false;
+  const { loja, comprar } = lojaCom({ pagamento: pb.pagamento });
+  const { id } = await comprar();
+  assert.equal((await loja.caixa.cancelar(id)).status, 'cancelada');
+  pb.mudar('PAID');
+  await loja.caixa.resolverPendentes();
+  assert.equal(loja.relatorios.resumo().estornos, 1);
+});
+
+test('PagBank: token errado devolve a compra para o cliente tentar de novo', async (t) => {
+  const pb = await pagBankDeMentira(t);
+  const url = await escutar(t, () => [401, {}]);
+  const { comprar } = lojaCom({ pagamento: criarPagBank({ token: 'x', base: url, avisar() {} }) });
+  const venda = await comprar();
+  assert.deepEqual([venda.status, venda.pagamento.status], ['aberta', 'erro']);
+  assert.equal(pb.estado.pedidos.size, 0);
+});
+
+async function leitorDeMentira(t, { recusar = [] } = {}) {
+  const estado = { chamadas: [], sessao: 0, rostos: new Set(), ligado: true };
+  const endereco = await escutar(t, ({ rota, consulta, corpo }) => {
+    if (!estado.ligado) return [500, {}];
+    if (rota === '/login.fcgi') {
+      return JSON.parse(corpo).password === 'certa' ? [200, { session: `s${++estado.sessao}` }] : [401, {}];
+    }
+    if (consulta.get('session') !== `s${estado.sessao}`) return [401, {}];
+    const dados = rota === '/user_set_image.fcgi' ? corpo : JSON.parse(corpo);
+    estado.chamadas.push([rota.slice(1, -5), dados, consulta]);
+    if (recusar.some((r) => JSON.stringify(dados).includes(r))) return [400, { error: 'parâmetro desconhecido' }];
+    if (rota === '/remote_enroll.fcgi') { estado.rostos.add(dados.user_id); return [200, { success: true, user_id: dados.user_id, user_image: 'Zm90bw==' }]; }
+    if (rota === '/user_destroy_image.fcgi') { estado.rostos.delete(dados.user_id); return [200]; }
+    return [200, { changes: 1 }];
+  });
+  return { estado, leitor: criarLeitor({ endereco, usuario: 'admin', senha: 'certa' }) };
+}
+
+async function avisar(base, caminho, corpo, tipo = 'application/x-www-form-urlencoded') {
+  const r = await fetch(`${base}${caminho}`, { method: 'POST', headers: { 'content-type': tipo }, body: corpo });
+  const texto = await r.text();
+  return { status: r.status, corpo: texto ? JSON.parse(texto) : null };
+}
+
+test('iDFace: cadastra código e rosto, copia para a saída e apaga dos dois', async (t) => {
+  const [entrada, saida] = [await leitorDeMentira(t), await leitorDeMentira(t)];
+  const { loja } = lojaCom({ facial: criarFacial({ entrada: entrada.leitor, saida: saida.leitor }) });
+  const ana = await loja.portaria.criarCliente({ nome: 'Ana', maior_idade: true, usar_facial: true, consentimento: true });
+  assert.equal(ana.facial_id, `idface-${ana.id}`);
+  const pin = saida.estado.chamadas.find(([r, d]) => r === 'create_objects' && d.object === 'pins')[1];
+  assert.deepEqual(pin.values, [{ user_id: ana.id, value: ana.codigo }]);
+  const copia = saida.estado.chamadas.find(([r]) => r === 'user_set_image');
+  assert.deepEqual([copia[1], copia[2].get('user_id')], ['foto', String(ana.id)]);
+  await loja.portaria.removerFacial(ana.id);
+  assert.equal(entrada.estado.rostos.size, 0);
+  entrada.estado.sessao++; // sessão vencida no leitor
+  await loja.portaria.cadastrarFacial(ana.id, true);
+  assert.equal(entrada.estado.rostos.size, 1);
+});
+
+test('iDFace: leitor desligado não impede o cadastro, e o código vai depois', async (t) => {
+  const { leitor, estado } = await leitorDeMentira(t);
+  estado.ligado = false;
+  const { loja } = lojaCom({ facial: criarFacial({ entrada: leitor }) });
+  const ana = await loja.portaria.criarCliente({ nome: 'Ana', maior_idade: true, usar_facial: true, consentimento: true });
+  assert.match(ana.aviso, /rosto não foi cadastrado/);
+  assert.equal(ana.no_leitor, 0);
+  estado.ligado = true;
+  await loja.portaria.sincronizarLeitor();
+  assert.equal(loja.portaria.listarClientes()[0].no_leitor, 1);
+});
+
+test('iDFace: decide a entrada, ignora repetição e registra a saída pelo botão', async (t) => {
+  const { leitor } = await leitorDeMentira(t);
+  const { loja, relogio } = lojaCom({ facial: criarFacial({ entrada: leitor }) });
+  const servidor = criarServidorLeitor({ portaria: loja.portaria, chave: 'segredo' });
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  t.after(() => { servidor.close(); servidor.closeAllConnections(); });
+  const base = `http://127.0.0.1:${servidor.address().port}`;
+  const ana = await loja.portaria.criarCliente({ nome: 'Ana', maior_idade: true, usar_facial: true, consentimento: true });
+  const rosto = `device_id=1&event=3&user_id=${ana.id}&portal_id=1`;
+
+  assert.equal((await avisar(base, '/errado/entrada/new_user_identified.fcgi', rosto)).status, 404);
+  assert.equal(loja.portaria.visitasAbertas().length, 0);
+  assert.deepEqual((await avisar(base, '/segredo/entrada/session_is_valid.fcgi', '')).corpo, { session_is_valid: true });
+
+  const { corpo: { result } } = await avisar(base, '/segredo/entrada/new_user_identified.fcgi', rosto);
+  assert.equal(result.event, 7);
+  assert.deepEqual(result.actions, [{ action: 'sec_box', parameters: 'id=65793, reason=1' }]);
+  relogio.ms += 5000;
+  await avisar(base, '/segredo/entrada/new_user_identified.fcgi', rosto);
+  assert.equal(loja.relatorios.listarVisitas().length, 1, 'a mesma pessoa parada não vira duas visitas');
+
+  const estranho = (await avisar(base, '/segredo/entrada/new_user_identified.fcgi', 'user_id=0&event=3')).corpo.result;
+  assert.deepEqual([estranho.event, estranho.actions], [6, []]);
+
+  relogio.ms += 120_000;
+  await avisar(base, '/segredo/entrada/new_rex_log.fcgi', JSON.stringify({ device_id: 1, rex_log: { event: 11 } }), 'application/json');
+  assert.equal(loja.portaria.visitasAbertas().length, 0);
+  assert.equal((await avisar(base, '/segredo/entrada/new_pin.fcgi', `pin=${ana.codigo}`)).corpo.result.event, 7);
+});
+
+test('iDFace: a configuração segue quando o modelo não conhece um ajuste', async (t) => {
+  const { leitor, estado } = await leitorDeMentira(t, { recusar: ['local_identification'] });
+  const passos = await leitor.configurar('http://10.0.0.5:3001/segredo/entrada');
+  assert.deepEqual(passos.filter((p) => !p.ok).map((p) => p.nome), ['Reconhecer o rosto no próprio leitor']);
+  assert.equal(estado.chamadas[0][1].values[0].ip, 'http://10.0.0.5:3001/segredo/entrada');
+  assert.equal(await leitor.enderecoLocal(), '127.0.0.1');
+  await assert.rejects(criarLeitor({ endereco: '127.0.0.1:1', usuario: 'a', senha: 'b' }).configurar('x'), /não respondeu/);
+});

@@ -2,33 +2,27 @@
 
 Sistema de um mini mercado sem atendente, em container: porta com rosto ou código, totem de autoatendimento, estoque, vendas, visitas e câmeras.
 
-**Primeira versão. Pagamento, nota fiscal, leitor facial, porta e câmeras são simulados. Ainda não serve para vender.**
+**Em teste, ainda não serve para vender.** Nota fiscal e câmeras são simuladas. O Pix usa o ambiente de testes do PagBank e a porta usa o iDFace, quando configurados; sem isso, também são simulados.
 
 ## Como abrir
 
-Precisa do [Node.js](https://nodejs.org) 22.13 ou mais novo. Não há mais nada para instalar.
+No Windows, siga [docs/instalar.md](docs/instalar.md). Em outros sistemas, com [Node.js](https://nodejs.org) 22.13 ou mais novo:
 
 ```sh
-npm run exemplo   # loja com dados inventados, some ao fechar
-npm start         # loja vazia, grava em dados/loja.db
-npm test          # testes
+npm run exemplo    # loja com dados inventados, some ao fechar
+npm run instalar   # configura senha, PagBank e iDFace
+npm start          # abre a loja
+npm test           # testes
 ```
 
-Abra http://localhost:3000. A senha da administração aparece no terminal.
+Abra http://localhost:3000.
 
-| Variável | Para quê | Padrão |
-| --- | --- | --- |
-| `SENHA_ADMIN` | Senha da administração | uma nova a cada início |
-| `NOME_LOJA` | Nome no totem e na porta | Mini Mercado |
-| `PORTA`, `ENDERECO` | Onde o sistema atende | 3000, só neste computador |
-| `FUSO` | Fuso que define o "hoje" das vendas | America/Sao_Paulo |
-
-Senhas e chaves ficam em variáveis de ambiente, nunca no repositório.
+Senhas e tokens ficam na pasta de dados do computador (`servidor/config.js`), nunca no repositório.
 
 ## Como é feito
 
 - `nucleo/`: regras da loja. Não depende de marca, de Node nem de navegador.
-- `servidor/`: servidor e banco SQLite, no computador do próprio container.
+- `servidor/`: servidor, banco SQLite, PagBank (`pagbank.js`) e iDFace (`idface.js`).
 - `web/`: telas da porta, do totem e da administração.
 - `demo/`: a mesma loja rodando inteira no navegador, para mostrar.
 

@@ -6,6 +6,7 @@
   "type": "module",
   "engines": { "node": ">=22.13" },
   "scripts": {
+    "instalar": "node servidor/instalar.js",
     "start": "node servidor/index.js",
     "exemplo": "node servidor/index.js --exemplo",
     "test": "node --test"

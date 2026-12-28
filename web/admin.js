@@ -73,7 +73,7 @@ export function montarAdmin(el, api) {
         html`${c.nome}${c.bloqueado ? html` <span class="marca conferir">Bloqueado</span>` : ''}`, c.codigo,
         c.facial_id ? `Autorizado em ${diaHora(c.consentimento_em)}` : 'Não usa', c.maior_idade ? 'Confirmado' : 'Não',
         html`<button data-acao="bloquear" data-id="${c.id}" data-valor="${c.bloqueado ? '' : '1'}">${c.bloqueado ? 'Desbloquear' : 'Bloquear'}</button>
-          ${c.facial_id ? html`<button data-acao="apagarRosto" data-id="${c.id}">Apagar rosto</button>` : ''}`]), 'Cadastre o primeiro cliente.')}`,
+          ${c.facial_id ? html`<button data-acao="apagarRosto" data-id="${c.id}">Apagar rosto</button>` : c.maior_idade ? html`<button data-acao="abrir" data-tipo="rosto" data-id="${c.id}">Cadastrar rosto</button>` : ''}`]), 'Cadastre o primeiro cliente.')}`,
     cameras: ({ cameras }) => html`<ul class="cameras">${cameras.map((c) => html`
       <li class="${c.online ? '' : 'fora'}"><b>${c.nome}</b><span>${c.online ? 'Funcionando' : 'Fora do ar'}</span>
         <small>${c.ultimo_movimento ? `Último movimento: ${diaHora(c.ultimo_movimento)}` : 'Sem movimento registrado'}</small>
@@ -94,7 +94,10 @@ export function montarAdmin(el, api) {
     cliente: () => html`<h2>Novo cliente</h2>${campo('Nome', 'nome')}${campo('Telefone', 'telefone', '', 'tel')}
       ${marcar('Conferi o documento: é maior de 18 anos', 'maior_idade')}${marcar('Quer entrar pelo rosto', 'usar_facial')}
       ${marcar('A pessoa autorizou o uso do rosto para abrir a porta e sabe que pode apagar quando quiser', 'consentimento')}
-      <p>O sistema cria um código de 6 números que também abre a porta.</p>`,
+      <p>O sistema cria um código de 6 números que também abre a porta. Para usar o rosto, a pessoa precisa estar na frente do leitor ao salvar.</p>`,
+    rosto: (c) => html`<h2>Cadastrar o rosto de ${c.nome}</h2>
+      ${marcar('A pessoa autorizou o uso do rosto para abrir a porta e sabe que pode apagar quando quiser', 'consentimento')}
+      <p>Ao salvar, peça para a pessoa olhar para o leitor da porta. A tela espera até um minuto.</p>`,
   };
 
   function desenhar() {
@@ -137,7 +140,7 @@ export function montarAdmin(el, api) {
     async login(form) { await api('POST', '/api/login', { senha: form.elements.senha.value }); await refazer(); },
     async aba(b) { aba = b.dataset.aba; dados = {}; await refazer(); },
     abrir(b) {
-      formulario = { tipo: b.dataset.tipo, item: dados.produtos?.find((p) => p.id === Number(b.dataset.id)) };
+      formulario = { tipo: b.dataset.tipo, item: (dados.produtos ?? dados.clientes)?.find((p) => p.id === Number(b.dataset.id)) };
       aviso = '';
       desenhar();
       el.querySelector('form input, form select').focus();
@@ -147,8 +150,11 @@ export function montarAdmin(el, api) {
       const f = form.elements;
       const { tipo, item } = formulario;
       if (tipo === 'cliente') {
-        await api('POST', '/api/admin/clientes', { nome: f.nome.value, telefone: f.telefone.value,
+        const novo = await api('POST', '/api/admin/clientes', { nome: f.nome.value, telefone: f.telefone.value,
           maior_idade: f.maior_idade.checked, usar_facial: f.usar_facial.checked, consentimento: f.consentimento.checked });
+        if (novo.aviso) { await refazer(); aviso = novo.aviso; return desenhar(); }
+      } else if (tipo === 'rosto') {
+        await api('POST', `/api/admin/clientes/${item.id}/facial`, { consentimento: f.consentimento.checked });
       } else if (tipo === 'estoque') {
         await api('POST', `/api/admin/produtos/${item.id}/estoque`, { tipo: f.tipo.value, quantidade: f.quantidade.value.trim() === '' ? null : Number(f.quantidade.value), motivo: f.motivo.value });
       } else {

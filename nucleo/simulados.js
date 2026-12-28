@@ -9,12 +9,13 @@ export function criarSimulados() {
       if (cobrancas.get(id) === 'pendente') cobrancas.set(id, status);
     },
     pagamento: {
+      metodos: ['pix', 'debito', 'credito'],
       async cobrar({ id, metodo }) {
         cobrancas.set(id, 'pendente');
-        return { copia_cola: metodo === 'pix' ? `PIX-SIMULADO-${id.slice(0, 8)}` : null };
+        return { referencia: id, copia_cola: metodo === 'pix' ? `PIX-SIMULADO-${id.slice(0, 8)}` : null };
       },
-      consultar: async (id) => ({ status: cobrancas.get(id) ?? 'pendente' }),
-      async cancelar(id) {
+      consultar: async ({ id }) => ({ status: cobrancas.get(id) ?? 'pendente' }),
+      async cancelar({ id }) {
         if (cobrancas.get(id) !== 'aprovado') cobrancas.set(id, 'cancelado');
         return { status: cobrancas.get(id) };
       },
@@ -26,10 +27,10 @@ export function criarSimulados() {
       },
     },
     facial: {
+      sincronizar: async () => {},
       cadastrar: async ({ id }) => `rosto-${id}-${++faces}`,
       remover: async () => {},
     },
-    porta: { abrir: async () => {} },
   };
   return simulados;
 }

@@ -14,7 +14,8 @@ const igual = (a, b) => {
   return timingSafeEqual(x, y);
 };
 
-async function lerCorpo(pedido) {
+/** Devolve o texto recebido, ou null quando passa do limite. */
+export async function lerCorpo(pedido) {
   let tamanho = 0;
   const partes = [];
   for await (const parte of pedido) {
@@ -22,9 +23,14 @@ async function lerCorpo(pedido) {
     if (tamanho > 100_000) return null;
     partes.push(parte);
   }
-  if (!tamanho) return {};
+  return Buffer.concat(partes).toString('utf8');
+}
+
+function lerJson(texto) {
+  if (texto === null) return null;
+  if (!texto) return {};
   try {
-    const corpo = JSON.parse(Buffer.concat(partes).toString('utf8'));
+    const corpo = JSON.parse(texto);
     return corpo && typeof corpo === 'object' ? corpo : null;
   } catch {
     return null;
@@ -65,7 +71,7 @@ export function criarServidor({ tratar, senhaAdmin }) {
       if (req.method !== 'GET' && !req.headers['content-type']?.startsWith('application/json')) {
         return responder(res, 415, { erro: 'Envie os dados em JSON.' });
       }
-      const corpo = await lerCorpo(req);
+      const corpo = lerJson(await lerCorpo(req));
       if (corpo === null) return responder(res, 400, { erro: 'Dados inválidos.' });
 
       if (caminho === '/api/login' && req.method === 'POST') {

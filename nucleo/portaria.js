@@ -1,8 +1,10 @@
 import { ErroNegocio, criarTrava, texto } from './util.js';
 
 const VISITA_ESQUECIDA_MS = 3 * 3600_000;
+// O leitor reconhece de novo quem continua parado na frente dele.
+const MESMA_ENTRADA_MS = 60_000;
 
-export function criarPortaria({ banco, agora, iso, facial, porta }) {
+export function criarPortaria({ banco, agora, iso, facial }) {
   const trava = criarTrava(agora);
 
   function obterCliente(id) {
@@ -38,6 +40,10 @@ export function criarPortaria({ banco, agora, iso, facial, porta }) {
     const negar = (motivo) => registrarAcesso('entrada', metodo, cliente, null, false, motivo);
     if (!cliente) return negar(metodo === 'facial' ? 'Rosto não cadastrado' : 'Código não encontrado');
     if (cliente.bloqueado) return negar('Cadastro bloqueado');
+    const aberta = visitaAberta(cliente.id);
+    if (aberta && agora().getTime() - new Date(aberta.entrada_em).getTime() < MESMA_ENTRADA_MS) {
+      return registrarAcesso('entrada', metodo, cliente, aberta.id, true, 'Entrada liberada');
+    }
     // Se a saída anterior não foi vista, encerra aquela visita e marca para conferência.
     banco.rodar(
       'UPDATE visitas SET saida_em = ?, saida_registrada = 0 WHERE cliente_id = ? AND saida_em IS NULL',
@@ -58,6 +64,21 @@ export function criarPortaria({ banco, agora, iso, facial, porta }) {
     return registrarAcesso('saida', metodo, cliente, visita?.id ?? null, true, motivo);
   }
 
+  async function enviarAoLeitor(id) {
+    await facial.sincronizar(obterCliente(id));
+    banco.rodar('UPDATE clientes SET no_leitor = 1 WHERE id = ?', id);
+  }
+
+  async function cadastrarFacial(id, consentimento) {
+    const cliente = obterCliente(id);
+    if (!consentimento) throw new ErroNegocio('Para usar o rosto, a pessoa precisa autorizar.');
+    if (!cliente.maior_idade) throw new ErroNegocio('Cadastro do rosto só para maiores de 18 anos.');
+    if (!cliente.no_leitor) await enviarAoLeitor(id);
+    const facialId = await facial.cadastrar(cliente);
+    banco.rodar('UPDATE clientes SET facial_id = ?, consentimento_em = ? WHERE id = ?', facialId, iso(), id);
+    return obterCliente(id);
+  }
+
   return {
     trava,
     visitaAberta,
@@ -71,7 +92,7 @@ export function criarPortaria({ banco, agora, iso, facial, porta }) {
     clientePorCodigo: (codigo) => banco.um('SELECT * FROM clientes WHERE codigo = ?', String(codigo ?? '')),
 
     /** Chamado pelo leitor da porta. `chave` é a referência facial ou o código digitado; o botão de saída não tem chave. */
-    async identificar({ leitor, metodo, chave }) {
+    identificar({ leitor, metodo, chave }) {
       if (!['entrada', 'saida'].includes(leitor)) throw new ErroNegocio('Leitor desconhecido.');
       if (!['facial', 'codigo'].includes(metodo) && !(metodo === 'botao' && leitor === 'saida')) throw new ErroNegocio('Forma de identificação desconhecida.');
       const origem = `${leitor}:${metodo}`;
@@ -83,7 +104,6 @@ export function criarPortaria({ banco, agora, iso, facial, porta }) {
         return leitor === 'entrada' ? entrar(metodo, cliente) : sair(metodo, cliente);
       });
       if (metodo === 'codigo' && !travado) trava[resultado.liberado ? 'acertou' : 'errou'](origem);
-      if (resultado.liberado) await porta.abrir(leitor);
       return resultado;
     },
 
@@ -102,11 +122,21 @@ export function criarPortaria({ banco, agora, iso, facial, porta }) {
         'INSERT INTO clientes (nome, telefone, maior_idade, codigo, criado_em) VALUES (?, ?, ?, ?, ?) RETURNING id',
         nome, telefone, dados.maior_idade ? 1 : 0, codigoLivre(), iso(),
       );
-      if (dados.usar_facial) {
-        const facialId = await facial.cadastrar({ id, nome });
-        banco.rodar('UPDATE clientes SET facial_id = ?, consentimento_em = ? WHERE id = ?', facialId, iso(), id);
+      // O cadastro vale mesmo com o leitor desligado; o envio é repetido depois.
+      await enviarAoLeitor(id).catch(() => {});
+      if (!dados.usar_facial) return obterCliente(id);
+      try {
+        return await cadastrarFacial(id, dados.consentimento);
+      } catch (erro) {
+        if (!(erro instanceof ErroNegocio)) throw erro;
+        return { ...obterCliente(id), aviso: `Cliente salvo, mas o rosto não foi cadastrado. ${erro.message}` };
       }
-      return obterCliente(id);
+    },
+
+    cadastrarFacial,
+
+    async sincronizarLeitor() {
+      for (const { id } of banco.todos('SELECT id FROM clientes WHERE no_leitor = 0')) await enviarAoLeitor(id);
     },
 
     bloquear(id, bloqueado) {
@@ -117,7 +147,7 @@ export function criarPortaria({ banco, agora, iso, facial, porta }) {
 
     async removerFacial(id) {
       const cliente = obterCliente(id);
-      if (cliente.facial_id) await facial.remover(cliente.facial_id);
+      if (cliente.facial_id) await facial.remover(cliente);
       banco.rodar('UPDATE clientes SET facial_id = NULL, consentimento_em = NULL WHERE id = ?', id);
       return obterCliente(id);
     },

@@ -20,6 +20,13 @@ export function texto(valor, campo, { max = 120, obrigatorio = true } = {}) {
   return limpo;
 }
 
+/** Falha de um equipamento ou serviço de fora, com texto que pode ser mostrado na tela. */
+export class ErroEquipamento extends ErroNegocio {
+  constructor(mensagem) {
+    super(mensagem, { status: 502, codigo: 'equipamento' });
+  }
+}
+
 /** Trava uma origem por um minuto depois de cinco erros, para ninguém adivinhar códigos. */
 export function criarTrava(agora, { limite = 5, janelaMs = 60_000 } = {}) {
   const falhas = new Map();

@@ -1,3 +1,5 @@
+import gerarQr from './qrcode.js';
+
 class Seguro extends String {}
 
 const escapar = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -80,6 +82,17 @@ export function ligar(el, acoes, aoErrar) {
     e.preventDefault();
     rodar(e.target.dataset.envio, e.target, e);
   });
+}
+
+export function qrCode(texto) {
+  const qr = gerarQr(0, 'M');
+  qr.addData(texto);
+  qr.make();
+  const n = qr.getModuleCount();
+  let traco = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) traco += `M${x} ${y}h1v1h-1z`;
+  return html`<svg class="qr" viewBox="-4 -4 ${n + 8} ${n + 8}" role="img" aria-label="QR Code do Pix" shape-rendering="crispEdges">
+    <path d="M-4-4h${n + 8}v${n + 8}h-${n + 8}z" fill="#fff"/><path d="${traco}" fill="#000"/></svg>`;
 }
 
 export const teclado = (valor, tamanho, acao) => html`

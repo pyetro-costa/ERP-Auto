@@ -33,12 +33,17 @@ const CENA = (aberta, nome) => html`
 
 export function montarPorta(el, api) {
   let dados = { clientes: [], na_loja: [] };
+  let simulada = true;
   let nome = '';
   let resultado = null;
   let digitado = '';
   let fechar;
 
   function desenhar() {
+    if (!simulada) {
+      el.innerHTML = html`<div class="porta">${CENA(false, nome)}<p class="p-resultado">O leitor da porta está ligado ao sistema. As entradas aparecem na administração.</p></div>`;
+      return;
+    }
     const dentro = new Set(dados.na_loja);
     const fora = dados.clientes.filter((c) => !dentro.has(c.id));
     el.innerHTML = html`
@@ -65,7 +70,8 @@ export function montarPorta(el, api) {
   }
 
   async function atualizar() {
-    [dados, { nome }] = await Promise.all([api('GET', '/api/simulador/porta'), api('GET', '/api/config')]);
+    ({ nome, porta_simulada: simulada } = await api('GET', '/api/config'));
+    if (simulada) dados = await api('GET', '/api/simulador/porta');
     desenhar();
   }
 
