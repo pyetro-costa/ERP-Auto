@@ -1,7 +1,7 @@
 import { ErroNegocio } from './util.js';
 
 /** Recebe { metodo, caminho, corpo, admin } e devolve { status, corpo }. Serve ao servidor e à demonstração. */
-export function criarRotas(loja, simulados, { pagamentoReal = false, portaReal = false, avisoPagamento = '' } = {}) {
+export function criarRotas(loja, simulados, { portaReal = false } = {}) {
   const { caixa, estoque, portaria, relatorios, cameras, banco } = loja;
   const movimento = (nome) => {
     const camera = banco.um('SELECT id FROM cameras WHERE nome = ? AND online = 1', nome);
@@ -12,10 +12,8 @@ export function criarRotas(loja, simulados, { pagamentoReal = false, portaReal =
     ['GET', '/api/config', () => ({
       nome: loja.nome,
       teste: true,
-      metodos: loja.metodos,
-      pagamento_simulado: !pagamentoReal,
+      pagamentos: loja.pagamento.descricao(),
       porta_simulada: !portaReal,
-      aviso_pagamento: avisoPagamento,
     })],
 
     ['POST', '/api/vendas', () => { movimento('Caixa'); return caixa.abrir(); }],
@@ -39,6 +37,7 @@ export function criarRotas(loja, simulados, { pagamentoReal = false, portaReal =
     ['POST', '/api/admin/clientes/:id/facial', (p, c) => portaria.cadastrarFacial(Number(p.id), c.consentimento)],
     ['DELETE', '/api/admin/clientes/:id/facial', (p) => portaria.removerFacial(Number(p.id))],
     ['GET', '/api/admin/vendas', () => relatorios.listarVendas()],
+    ['POST', '/api/admin/vendas/:id/conferir', (p, c) => caixa.conferirPagamento(p.id, c.aprovado === true)],
     ['POST', '/api/admin/notas', async () => { await caixa.processarNotas(); return relatorios.resumo(); }],
     ['GET', '/api/admin/visitas', () => relatorios.listarVisitas()],
     ['GET', '/api/admin/visitas/:id', (p) => relatorios.visita(Number(p.id))],
@@ -61,16 +60,12 @@ export function criarRotas(loja, simulados, { pagamentoReal = false, portaReal =
       }],
     );
   }
-  if (!pagamentoReal) {
-    rotas.push(
-      ['POST', '/api/simulador/pagamento', async (p, c) => {
-        const pg = banco.um("SELECT id FROM pagamentos WHERE venda_id = ? AND status = 'pendente'", String(c.venda));
-        if (pg) simulados.responder(pg.id, c.aprovar ? 'aprovado' : 'recusado');
-        return caixa.consultar(String(c.venda));
-      }],
-    );
-  }
   rotas.push(
+    ['POST', '/api/simulador/pagamento', async (p, c) => {
+      const pg = banco.um("SELECT * FROM pagamentos WHERE venda_id = ? AND status = 'pendente'", String(c.venda));
+      if (pg) await loja.pagamento.simular(pg, Boolean(c.aprovar));
+      return caixa.consultar(String(c.venda));
+    }],
     ['GET', '/api/simulador/produtos', () => estoque.listar().filter((x) => x.ativo)
       .map(({ codigo_barras, nome, preco_centavos, maior_idade }) => ({ codigo_barras, nome, preco_centavos, maior_idade }))],
     ['POST', '/api/simulador/camera', (p, c) => { cameras.registrar(c.id, c.tipo); return relatorios.listarCameras(); }],

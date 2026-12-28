@@ -5,6 +5,7 @@ import { abrirBanco } from './banco.js';
 import { PASTA_DADOS, lerConfig } from './config.js';
 import { criarServidor } from './http.js';
 import { criarFacial, criarLeitor, criarServidorLeitor } from './idface.js';
+import { criarMercadoPago } from './mercadopago.js';
 import { criarPagBank } from './pagbank.js';
 import { criarLoja } from '../nucleo/index.js';
 import { criarLojaExemplo } from '../nucleo/exemplo.js';
@@ -14,7 +15,6 @@ import { criarSimulados } from '../nucleo/simulados.js';
 const exemplo = process.argv.includes('--exemplo');
 const config = lerConfig();
 const senhaAdmin = config.senha_admin || randomBytes(4).toString('hex');
-const pagamentoReal = !exemplo && Boolean(config.pagbank_token);
 const portaReal = !exemplo && Boolean(config.idface_entrada);
 
 const simulados = criarSimulados();
@@ -26,7 +26,12 @@ if (exemplo) {
   const leitor = (endereco) => endereco && criarLeitor({ endereco, usuario: config.idface_usuario, senha: config.idface_senha });
   const equipamentos = {
     fiscal: simulados.fiscal,
-    pagamento: pagamentoReal ? criarPagBank({ token: config.pagbank_token }) : simulados.pagamento,
+    // O que não tiver operadora configurada fica com o simulado, que vem por último.
+    pagamento: [
+      config.pagbank_token && criarPagBank({ token: config.pagbank_token }),
+      config.mercadopago_token && criarMercadoPago({ token: config.mercadopago_token }),
+      simulados.pagamento,
+    ].filter(Boolean),
     facial: portaReal ? criarFacial({ entrada: leitor(config.idface_entrada), saida: leitor(config.idface_saida) }) : simulados.facial,
   };
   loja = criarLoja({ banco: abrirBanco(join(PASTA_DADOS, 'loja.db')), equipamentos, nome: config.nome_loja });
@@ -47,13 +52,11 @@ const manutencao = setInterval(async () => {
   cuidando = false;
 }, 30_000);
 
-const rotas = criarRotas(loja, simulados, {
-  pagamentoReal, portaReal, avisoPagamento: pagamentoReal ? 'Ambiente de testes do PagBank. Não pague com dinheiro de verdade.' : '',
-});
+const rotas = criarRotas(loja, simulados, { portaReal });
 const servidores = [criarServidor({ tratar: rotas, senhaAdmin })];
 servidores[0].listen(config.porta_http, '127.0.0.1', () => {
   console.log(`Sistema no ar: http://localhost:${config.porta_http}`);
-  console.log(`Pagamento: ${pagamentoReal ? 'Pix no ambiente de testes do PagBank' : 'simulado'}`);
+  for (const { metodo, aviso } of loja.pagamento.descricao()) console.log(`Pagamento por ${metodo}: ${aviso}`);
   console.log(`Porta: ${portaReal ? `leitor em ${config.idface_entrada}` : 'simulada'}`);
   console.log('Nota fiscal e câmeras: simuladas. Não use para vender.');
   if (!config.senha_admin) console.log(`Senha da administração (muda a cada início): ${senhaAdmin}`);

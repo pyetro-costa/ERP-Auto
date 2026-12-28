@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { abrirBanco } from '../servidor/banco.js';
 import { criarFacial, criarLeitor, criarServidorLeitor } from '../servidor/idface.js';
+import { criarMercadoPago } from '../servidor/mercadopago.js';
 import { criarPagBank } from '../servidor/pagbank.js';
 import { criarLoja } from '../nucleo/index.js';
 import { criarSimulados } from '../nucleo/simulados.js';
@@ -47,10 +48,10 @@ function lojaCom(equipamentos) {
   const relogio = { ms: Date.parse('2027-01-10T15:00:00Z') };
   const loja = criarLoja({ banco: abrirBanco(':memory:'), equipamentos: { ...criarSimulados(), ...equipamentos }, agora: () => new Date(relogio.ms) });
   loja.estoque.criar({ codigo_barras: '2001', nome: 'Água', preco_centavos: 350 });
-  const comprar = async () => {
+  const comprar = async (metodo = 'pix') => {
     const { id } = loja.caixa.abrir();
     loja.caixa.adicionar(id, '2001');
-    return loja.caixa.pagar(id, 'pix');
+    return loja.caixa.pagar(id, metodo);
   };
   return { loja, relogio, comprar };
 }
@@ -96,6 +97,77 @@ test('PagBank: token errado devolve a compra para o cliente tentar de novo', asy
   const venda = await comprar();
   assert.deepEqual([venda.status, venda.pagamento.status], ['aberta', 'erro']);
   assert.equal(pb.estado.pedidos.size, 0);
+});
+
+async function mercadoPagoDeMentira(t) {
+  const estado = { pedidos: new Map(), cobrancas: 0, falhar: 0, naMaquininha: false };
+  const base = await escutar(t, ({ metodo, rota, corpo, cabecalhos }) => {
+    const [, , , id, acao] = rota.split('/');
+    if (metodo === 'POST' && rota === '/v1/orders') {
+      const chave = cabecalhos['x-idempotency-key'];
+      if (!estado.pedidos.has(`ORD${chave}`)) {
+        estado.cobrancas++;
+        estado.pedidos.set(`ORD${chave}`, { id: `ORD${chave}`, status: 'created', recebido: JSON.parse(corpo) });
+      }
+      return estado.falhar-- > 0 ? [500, {}] : [201, estado.pedidos.get(`ORD${chave}`)];
+    }
+    const pedido = estado.pedidos.get(id);
+    if (acao === 'cancel') {
+      if (estado.naMaquininha) return [202, pedido];
+      pedido.status = 'canceled';
+    }
+    if (acao === 'events') { pedido.status = JSON.parse(corpo).status; return [204]; }
+    return [200, pedido];
+  });
+  const mudar = (dados) => Object.assign([...estado.pedidos.values()].at(-1), dados);
+  return { estado, mudar, pagamento: [criarMercadoPago({ token: 'x', base, avisar() {} }), criarSimulados().pagamento] };
+}
+
+test('Mercado Pago: cobra o cartão na maquininha, e o Pix fica com a outra operadora', async (t) => {
+  const mp = await mercadoPagoDeMentira(t);
+  const { loja, comprar } = lojaCom({ pagamento: mp.pagamento });
+  const { id } = await comprar('debito');
+  const { recebido } = [...mp.estado.pedidos.values()][0];
+  assert.deepEqual([recebido.type, recebido.transactions.payments[0].amount, recebido.config.payment_method.default_type], ['point', '3.50', 'debit_card']);
+  await loja.pagamento.simular(loja.banco.um('SELECT * FROM pagamentos'), true);
+  assert.equal((await loja.caixa.consultar(id)).status, 'paga');
+  assert.match((await comprar('pix')).pagamento.copia_cola, /SIMULADO/);
+  assert.equal(mp.estado.cobrancas, 1);
+});
+
+test('Mercado Pago: com o cartão na maquininha, a compra só é liberada quando o cancelamento se confirma', async (t) => {
+  const mp = await mercadoPagoDeMentira(t);
+  const { loja, comprar } = lojaCom({ pagamento: mp.pagamento });
+  const { id } = await comprar('credito');
+  mp.estado.naMaquininha = true;
+  mp.mudar({ status: 'at_terminal' });
+  assert.equal((await loja.caixa.cancelarPagamento(id)).status, 'aguardando');
+  mp.mudar({ status: 'canceled' });
+  assert.equal((await loja.caixa.consultar(id)).status, 'aberta');
+});
+
+test('Mercado Pago: resposta perdida na criação não deixa cobrança solta', async (t) => {
+  const mp = await mercadoPagoDeMentira(t);
+  const { comprar } = lojaCom({ pagamento: mp.pagamento });
+  mp.estado.falhar = 1;
+  const venda = await comprar('credito');
+  assert.deepEqual([venda.status, venda.pagamento.status], ['aberta', 'erro']);
+  assert.equal(mp.estado.cobrancas, 1);
+  assert.equal([...mp.estado.pedidos.values()][0].status, 'canceled');
+});
+
+test('Mercado Pago: resultado que só a maquininha sabe espera o dono conferir', async (t) => {
+  const mp = await mercadoPagoDeMentira(t);
+  const { loja, relogio, comprar } = lojaCom({ pagamento: mp.pagamento });
+  const { id } = await comprar('credito');
+  mp.mudar({ status: 'action_required', transactions: { payments: [{ status_detail: 'check_on_terminal' }] } });
+  assert.equal((await loja.caixa.consultar(id)).pagamento.conferir, 1);
+  relogio.ms += 10 * 60_000;
+  await loja.caixa.resolverPendentes();
+  assert.equal(loja.relatorios.resumo().a_conferir, 1);
+  assert.equal((await loja.caixa.conferirPagamento(id, true)).status, 'paga');
+  await assert.rejects(loja.caixa.conferirPagamento(id, true), { status: 409 });
+  assert.equal(loja.relatorios.resumo().a_conferir, 0);
 });
 
 async function leitorDeMentira(t, { recusar = [] } = {}) {

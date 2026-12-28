@@ -12,6 +12,7 @@ const PADRAO = {
   nome_loja: 'Mini Mercado',
   senha_admin: '',
   pagbank_token: '',
+  mercadopago_token: '',
   // Leitores Control iD. Endereço vazio mantém a porta simulada.
   idface_entrada: '',
   idface_saida: '',

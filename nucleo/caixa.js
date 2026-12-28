@@ -1,6 +1,7 @@
 import { ErroNegocio, inteiro } from './util.js';
 
 const VALIDADE_PAGAMENTO_MS = 3 * 60_000;
+const COMPRA_ESQUECIDA_MS = 60 * 60_000;
 // Depois de cancelado, um Pix ainda pode ser pago por quem já leu o código.
 const VIGIAR_CANCELADO_MS = 30 * 60_000;
 
@@ -37,7 +38,7 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
       itens: itens(id),
       total_centavos: total(id),
       pagamento: banco.um(
-        'SELECT metodo, status, copia_cola FROM pagamentos WHERE venda_id = ? ORDER BY criado_em DESC, rowid DESC LIMIT 1', id) ?? null,
+        'SELECT metodo, status, copia_cola, conferir FROM pagamentos WHERE venda_id = ? ORDER BY criado_em DESC, rowid DESC LIMIT 1', id) ?? null,
       nota: banco.um('SELECT status, chave FROM notas WHERE venda_id = ?', id) ?? null,
     };
   }
@@ -59,7 +60,11 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
       const pg = banco.um('SELECT * FROM pagamentos WHERE id = ?', pagamentoId);
       if (!pg) throw new ErroNegocio('Pagamento não encontrado.', { status: 404 });
       if (resultado === 'pendente' || ['aprovado', 'estornar'].includes(pg.status)) return;
-      const mudar = (status) => banco.rodar('UPDATE pagamentos SET status = ? WHERE id = ?', status, pg.id);
+      if (resultado === 'conferir') {
+        banco.rodar("UPDATE pagamentos SET conferir = 1 WHERE id = ? AND status = 'pendente'", pg.id);
+        return;
+      }
+      const mudar = (status) => banco.rodar('UPDATE pagamentos SET status = ?, conferir = 0 WHERE id = ?', status, pg.id);
       if (pg.status !== 'pendente') {
         if (resultado === 'aprovado') mudar('estornar');
         return;
@@ -98,7 +103,8 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
   async function encerrarPagamento(pg, motivo) {
     // A operadora dá a palavra final: se já aprovou, a compra é concluída.
     const { status } = await pagamento.cancelar(pg);
-    aplicarResultado(pg.id, status === 'aprovado' ? 'aprovado' : motivo);
+    // "pendente" aqui é cancelamento ainda não confirmado: a compra continua travada.
+    aplicarResultado(pg.id, ['aprovado', 'pendente', 'conferir'].includes(status) ? status : motivo);
     if (status === 'aprovado') await processarNotas();
   }
 
@@ -178,7 +184,7 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
       } catch {
         // Sem resposta não quer dizer sem cobrança. Só libera a compra depois de cancelar na operadora;
         // se nem isso funcionar, o pagamento segue pendente e a consulta seguinte resolve.
-        await encerrarPagamento({ id: pagamentoId, referencia: null }, 'erro').catch(() => {});
+        await encerrarPagamento({ id: pagamentoId, metodo, valor_centavos: valor, referencia: null }, 'erro').catch(() => {});
       }
       return ver(id);
     },
@@ -208,11 +214,23 @@ export function criarCaixa({ banco, agora, iso, estoque, portaria, pagamento, fi
       return ver(id);
     },
 
+    /** O dono olhou a maquininha e diz o que aconteceu. */
+    async conferirPagamento(id, aprovado) {
+      const pg = pendente(id);
+      if (!pg?.conferir) throw new ErroNegocio('Este pagamento não precisa mais de conferência.', { status: 409 });
+      aplicarResultado(pg.id, aprovado ? 'aprovado' : 'recusado');
+      if (aprovado) await processarNotas();
+      else banco.rodar("UPDATE vendas SET status = 'cancelada' WHERE id = ? AND status = 'aberta'", id);
+      return ver(id);
+    },
+
     /** Resolve pagamentos que ficaram pendentes porque o totem desligou no meio da compra. */
     async resolverPendentes() {
       for (const { venda_id: id } of banco.todos("SELECT venda_id FROM pagamentos WHERE status = 'pendente'")) {
         await this.consultar(id).catch(() => {});
       }
+      banco.rodar("UPDATE vendas SET status = 'cancelada' WHERE status = 'aberta' AND criada_em < ?",
+        new Date(agora().getTime() - COMPRA_ESQUECIDA_MS).toISOString());
       const desde = new Date(agora().getTime() - VIGIAR_CANCELADO_MS).toISOString();
       for (const pg of banco.todos(
         "SELECT * FROM pagamentos WHERE status IN ('cancelado', 'expirado') AND referencia IS NOT NULL AND criado_em >= ?", desde)) {

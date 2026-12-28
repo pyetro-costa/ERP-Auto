@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS pagamentos (
   copia_cola TEXT,
   -- Identificação da cobrança na operadora, para consultar mesmo depois de reiniciar.
   referencia TEXT,
+  -- 1 quando só a maquininha sabe o resultado e o dono precisa olhar.
+  conferir INTEGER NOT NULL DEFAULT 0,
   criado_em TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS um_pagamento_pendente ON pagamentos(venda_id) WHERE status = 'pendente';
@@ -109,6 +111,7 @@ CREATE TABLE IF NOT EXISTS notas (
 const COLUNAS_NOVAS = [
   ['clientes', 'no_leitor', 'INTEGER NOT NULL DEFAULT 0'],
   ['pagamentos', 'referencia', 'TEXT'],
+  ['pagamentos', 'conferir', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 /** Cria as tabelas e completa bancos feitos por versões anteriores. */

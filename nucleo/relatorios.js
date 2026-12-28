@@ -22,7 +22,7 @@ export function criarRelatorios({ banco, agora, fuso, portaria }) {
 
   const listarVendas = () => banco.todos(
     `SELECT v.id, v.numero, v.status, v.criada_em, v.concluida_em, c.nome AS cliente, ${SOMA} AS total_centavos,
-       p.metodo, p.status AS pagamento, n.status AS nota
+       p.metodo, p.status AS pagamento, p.conferir, n.status AS nota
      FROM vendas v
      LEFT JOIN visitas t ON t.id = v.visita_id LEFT JOIN clientes c ON c.id = t.cliente_id
      LEFT JOIN pagamentos p ON p.rowid = (SELECT MAX(rowid) FROM pagamentos WHERE venda_id = v.id)
@@ -68,6 +68,7 @@ export function criarRelatorios({ banco, agora, fuso, portaria }) {
           'SELECT id, nome, estoque, estoque_minimo FROM produtos WHERE ativo = 1 AND estoque <= estoque_minimo ORDER BY estoque'),
         notas_pendentes: contar("SELECT COUNT(*) AS n FROM notas WHERE status = 'pendente'"),
         estornos: contar("SELECT COUNT(*) AS n FROM pagamentos WHERE status = 'estornar'"),
+        a_conferir: contar("SELECT COUNT(*) AS n FROM pagamentos WHERE conferir = 1 AND status = 'pendente'"),
         cameras_fora: banco.todos('SELECT nome FROM cameras WHERE online = 0').map((c) => c.nome),
         visitas_a_ver: listarVisitas().filter((v) =>
           ['sem_compra', 'conferir'].includes(v.situacao) && diaLocal(v.saida_em, fuso) === hoje).length,

@@ -41,6 +41,7 @@ export function criarPagBank({ token, base = BASE, avisar = console.error }) {
 
   return {
     metodos: ['pix'],
+    aviso: 'Ambiente de testes do PagBank. Não pague com dinheiro de verdade.',
 
     async cobrar({ id, valor_centavos: valor, itens, expira_em: expira }) {
       const pedido = await chamar('POST', '/orders', {

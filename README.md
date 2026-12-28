@@ -2,7 +2,7 @@
 
 Sistema de um mini mercado sem atendente, em container: porta com rosto ou código, totem de autoatendimento, estoque, vendas, visitas e câmeras.
 
-**Em teste, ainda não serve para vender.** Nota fiscal e câmeras são simuladas. O Pix usa o ambiente de testes do PagBank e a porta usa o iDFace, quando configurados; sem isso, também são simulados.
+**Em teste, ainda não serve para vender.** Nota fiscal e câmeras são simuladas. O Pix usa o ambiente de testes do PagBank, o cartão usa o do Mercado Pago e a porta usa o iDFace, quando configurados; sem isso, também são simulados.
 
 ## Como abrir
 
@@ -22,7 +22,7 @@ Senhas e tokens ficam na pasta de dados do computador (`servidor/config.js`), nu
 ## Como é feito
 
 - `nucleo/`: regras da loja. Não depende de marca, de Node nem de navegador.
-- `servidor/`: servidor, banco SQLite, PagBank (`pagbank.js`) e iDFace (`idface.js`).
+- `servidor/`: servidor, banco SQLite, PagBank (`pagbank.js`), Mercado Pago (`mercadopago.js`) e iDFace (`idface.js`).
 - `web/`: telas da porta, do totem e da administração.
 - `demo/`: a mesma loja rodando inteira no navegador, para mostrar.
 

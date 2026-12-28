@@ -22,6 +22,7 @@ do {
   await perguntar('Senha da administração (8 letras ou mais)', 'senha_admin', { segredo: true });
 } while (config.senha_admin.length < 8 && (console.log('A senha precisa de 8 letras ou mais.'), true));
 await perguntar('Token de TESTES do PagBank (Enter para simular)', 'pagbank_token', { segredo: true });
+await perguntar('Token de TESTES do Mercado Pago, para cartão (Enter para simular)', 'mercadopago_token', { segredo: true });
 await perguntar('Endereço de rede do iDFace da entrada, como 192.168.0.129 (Enter para simular)', 'idface_entrada');
 if (config.idface_entrada) {
   await perguntar('Endereço do iDFace da saída, se houver', 'idface_saida');

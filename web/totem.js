@@ -2,10 +2,12 @@ import { dinheiro, html, ligar, qrCode, teclado, teclar } from './comum.js';
 
 const PARADO_MS = 90_000;
 const AVISO_MS = 20_000;
+// Um pouco mais que a validade da cobrança. Depois disso o sistema resolve sozinho e o totem fica livre.
+const PAGAMENTO_MAX_MS = 4 * 60_000;
 const METODOS = { pix: 'Pix', debito: 'Cartão de débito', credito: 'Cartão de crédito' };
 
 export function montarTotem(el, api) {
-  let config = { nome: '', metodos: [] };
+  let config = { nome: '', pagamentos: [] };
   let prateleira = [];
   let venda = null;
   let tela = 'inicio';
@@ -16,13 +18,15 @@ export function montarTotem(el, api) {
   let restante = 0;
   let voltaEm = 0;
   let consultando = false;
+  let pagandoDesde = 0;
+  const forma = () => config.pagamentos.find((p) => p.metodo === venda.pagamento?.metodo) ?? {};
 
   const telas = {
     inicio: () => html`
       <section class="t-inicio">
         <div>
           <h1>Passe o primeiro produto no leitor</h1>
-          <p>Ou toque no botão para começar. Aceitamos ${config.metodos.length > 1 ? 'Pix e cartão' : 'Pix'}.</p>
+          <p>Ou toque no botão para começar. Aceitamos ${config.pagamentos.length > 1 ? 'Pix e cartão' : 'Pix'}.</p>
           <button class="principal" data-acao="comecar">Começar a compra</button>
         </div>
       </section>`,
@@ -45,7 +49,7 @@ export function montarTotem(el, api) {
         <aside class="t-total">
           <p>Total</p>
           <output>${dinheiro(venda.total_centavos)}</output>
-          <div class="t-pagar">${config.metodos.map((m) => html`
+          <div class="t-pagar">${config.pagamentos.map(({ metodo: m }) => html`
             <button class="principal" data-acao="pagar" data-metodo="${m}" ${venda.itens.length ? '' : 'disabled'}>${METODOS[m]}</button>`)}</div>
           <button class="secundario" data-acao="digitar">Digitar código de barras</button>
           <button class="secundario" data-acao="cancelar">Cancelar compra</button>
@@ -74,12 +78,19 @@ export function montarTotem(el, api) {
       <section class="t-foco">
         <h1>${venda.pagamento?.metodo === 'pix' ? 'Abra o app do banco e leia o código' : 'Aproxime ou insira o cartão na maquininha'}</h1>
         <output>${dinheiro(venda.total_centavos)}</output>
-        ${venda.pagamento?.metodo === 'pix' ? html`${venda.pagamento.copia_cola ? qrCode(venda.pagamento.copia_cola) : ''}
-          <p>${config.pagamento_simulado ? 'Código simulado, não é um Pix de verdade.' : config.aviso_pagamento}</p>` : ''}
+        ${venda.pagamento?.metodo === 'pix' ? html`${venda.pagamento.copia_cola ? qrCode(venda.pagamento.copia_cola) : ''}` : ''}
+        ${forma().aviso ? html`<p>${forma().aviso}</p>` : ''}
         <p>Esperando o pagamento…</p>
-        ${config.pagamento_simulado ? html`<div class="simular"><p>Simulação: faça o papel da operadora</p><div class="linha">
+        ${forma().simulavel ? html`<div class="simular"><p>Simulação: faça o papel da operadora</p><div class="linha">
           <button data-acao="simular" data-aprovar="1">Aprovar pagamento</button><button data-acao="simular">Recusar</button></div></div>` : ''}
         <button class="secundario" data-acao="desistir">Voltar e trocar a forma</button>
+      </section>`,
+
+    conferir: () => html`
+      <section class="t-foco">
+        <h1>Não conseguimos confirmar o pagamento</h1>
+        <p>Se a maquininha ou o app do banco mostrou "aprovado", está tudo certo e você pode levar a compra ${venda.numero}. Se mostrou outra coisa, chame o responsável pela loja.</p>
+        <button class="principal" data-acao="inicio">Entendi</button>
       </section>`,
 
     pronto: () => html`
@@ -118,7 +129,11 @@ export function montarTotem(el, api) {
   function receber(nova) {
     venda = nova;
     if (venda.status === 'paga') { voltaEm = Date.now() + 15_000; return ir('pronto'); }
-    if (venda.status === 'aguardando') return tela === 'pagamento' ? undefined : ir('pagamento');
+    if (venda.status === 'aguardando') {
+      if (venda.pagamento?.conferir) { voltaEm = Date.now() + 30_000; return ir('conferir'); }
+      if (tela !== 'pagamento') { pagandoDesde = Date.now(); ir('pagamento'); }
+      return undefined;
+    }
     if (venda.status === 'cancelada') return reiniciar();
     const falha = { recusado: 'Pagamento não aprovado. Tente outra forma.', expirado: 'O tempo para pagar acabou. Tente de novo.',
       erro: 'Não conseguimos falar com a operadora. Tente de novo.' }[venda.pagamento?.status];
@@ -173,7 +188,10 @@ export function montarTotem(el, api) {
     },
     pagar: async (b) => receber(await api('POST', rota('/pagamento'), { metodo: b.dataset.metodo })),
     simular: async (b) => receber(await api('POST', '/api/simulador/pagamento', { venda: venda.id, aprovar: Boolean(b.dataset.aprovar) })),
-    desistir: async () => receber(await api('DELETE', rota('/pagamento'))),
+    async desistir() {
+      receber(await api('DELETE', rota('/pagamento')));
+      if (tela === 'pagamento') { aviso = 'Aperte cancelar na maquininha para voltar.'; desenhar(); }
+    },
     cancelar: async () => receber(await api('DELETE', rota())),
     inicio: reiniciar,
     continuar: () => { restante = 0; desenhar(); },
@@ -199,7 +217,7 @@ export function montarTotem(el, api) {
   el.addEventListener('pointerdown', () => { ultimoToque = Date.now(); });
 
   setInterval(async () => {
-    if (tela === 'pronto' && Date.now() > voltaEm) return reiniciar();
+    if (['pronto', 'conferir'].includes(tela) && Date.now() > voltaEm) return reiniciar();
     if (tela === 'pagamento' && !consultando) {
       consultando = true;
       const antes = venda.id;
@@ -208,6 +226,7 @@ export function montarTotem(el, api) {
         if (tela === 'pagamento' && venda?.id === antes) receber(nova);
       } catch { /* a próxima consulta tenta de novo */ } finally { consultando = false; }
       ultimoToque = Date.now();
+      if (tela === 'pagamento' && Date.now() - pagandoDesde > PAGAMENTO_MAX_MS) { voltaEm = Date.now() + 30_000; ir('conferir'); }
       return;
     }
     if (!venda || !['compra', 'digitar', 'identificar'].includes(tela)) return;

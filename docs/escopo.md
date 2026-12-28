@@ -27,7 +27,7 @@ Cada equipamento é um objeto com poucos métodos (modelo em `nucleo/simulados.j
 
 | Peça | Métodos |
 | --- | --- |
-| Pagamento | `metodos`, `cobrar`, `consultar`, `cancelar`. O `id` identifica a cobrança e a `referencia` é a da operadora |
+| Pagamento | `metodos`, `aviso`, `cobrar`, `consultar`, `cancelar` e, em testes, `simular`. Pode haver uma operadora para cada forma. O `id` identifica a cobrança e a `referencia` é a da operadora |
 | Nota fiscal | `emitir`. Precisa aceitar repetição da mesma venda sem emitir duas notas |
 | Leitor facial | `sincronizar` (nome e código), `cadastrar` (rosto), `remover` (rosto) |
 
@@ -39,7 +39,7 @@ Escrito a partir da documentação e testado só com servidores de mentira:
 
 - **PagBank:** dados do comprador em venda anônima (hoje vai o comprador de exemplo da documentação), cancelamento de Pix em espera e como simular o pagamento no ambiente de testes.
 - **iDFace Pro:** ação que abre a porta (`sec_box`, id 65793), nomes dos ajustes aceitos, cadastro remoto e aviso do botão de saída.
-- **Cartão:** sem integração ainda. O PlugPag para Windows só atende a Moderninha Pro antiga, e o repositório oficial diz que novas integrações estão indisponíveis. A Smart 2 exige um aplicativo Android aprovado pelo PagBank.
+- **Mercado Pago:** o cartão usa a Point pela API de Orders, por enquanto só com a maquininha virtual de testes. Falta comprar a máquina, ligá-la ao sistema (modo PDV) e ter a confirmação de que pode ficar sem atendente. As maquininhas PagBank do Pyetro não servem: o PlugPag para Windows não aceita novas integrações, e a Smart 2 exige um aplicativo Android aprovado.
 
 ## O que falta antes de vender
 

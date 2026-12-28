@@ -29,6 +29,7 @@ export function montarAdmin(el, api) {
   const telas = {
     hoje({ resumo: r, sefaz }) {
       const alertas = [
+        r.a_conferir && [`Pagamentos para conferir na maquininha: ${r.a_conferir}`, 'vendas'],
         r.estornos && [`Pagamentos para devolver: ${r.estornos}. O dinheiro entrou depois de a compra ser cancelada`, 'vendas'],
         r.notas_pendentes && [`Notas fiscais na fila para emitir: ${r.notas_pendentes}`, 'vendas'],
         r.cameras_fora.length && [`Câmera fora do ar: ${r.cameras_fora.join(', ')}`, 'cameras'],
@@ -51,7 +52,8 @@ export function montarAdmin(el, api) {
     vendas: ({ vendas }) => tabela(['Compra', 'Horário', 'Cliente', 'Produtos', 'Pagamento', 'Nota', 'Total'], vendas.map((v) => [
       v.numero, diaHora(v.concluida_em ?? v.criada_em), v.cliente ?? 'Não identificado',
       v.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', '),
-      v.pagamento === 'estornar' ? 'Devolver ao cliente' : v.status === 'paga' ? METODO[v.metodo] : v.status === 'aguardando' ? 'Aguardando' : 'Em andamento',
+      v.pagamento === 'estornar' ? 'Devolver ao cliente' : v.status === 'paga' ? METODO[v.metodo] : v.conferir ? html`Veja na maquininha. Foi aprovado?
+        <button data-acao="conferir" data-id="${v.id}" data-aprovado="1">Sim</button> <button data-acao="conferir" data-id="${v.id}">Não</button>` : v.status === 'aguardando' ? 'Aguardando' : 'Em andamento',
       { autorizada: 'Emitida', pendente: 'Na fila' }[v.nota] ?? '', dinheiro(v.total_centavos)]), 'Nenhuma venda ainda.'),
     visitas: ({ visitas, visita }) => html`
       ${visita ? html`<section class="a-visita"><h2>${visita.nome}, ${diaHora(visita.entrada_em)}: ${SITUACAO[visita.situacao].toLowerCase()}</h2>
@@ -166,6 +168,7 @@ export function montarAdmin(el, api) {
     },
     async verVisita(b) { dados.visita = await api('GET', `/api/admin/visitas/${b.dataset.id}`); desenhar(); el.scrollIntoView({ block: 'start' }); },
     fecharVisita() { dados.visita = undefined; desenhar(); },
+    async conferir(b) { await api('POST', `/api/admin/vendas/${b.dataset.id}/conferir`, { aprovado: Boolean(b.dataset.aprovado) }); await refazer(); },
     async bloquear(b) { await api('PUT', `/api/admin/clientes/${b.dataset.id}`, { bloqueado: Boolean(b.dataset.valor) }); await refazer(); },
     async apagarRosto(b) { await api('DELETE', `/api/admin/clientes/${b.dataset.id}/facial`); await refazer(); },
     async camera(b) { await api('POST', '/api/simulador/camera', { id: Number(b.dataset.id), tipo: b.dataset.tipo }); await refazer(); },

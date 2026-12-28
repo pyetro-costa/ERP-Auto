@@ -10,6 +10,8 @@ export function criarSimulados() {
     },
     pagamento: {
       metodos: ['pix', 'debito', 'credito'],
+      aviso: 'Pagamento simulado, nada é cobrado.',
+      simular: async ({ id }, aprovar) => simulados.responder(id, aprovar ? 'aprovado' : 'recusado'),
       async cobrar({ id, metodo }) {
         cobrancas.set(id, 'pendente');
         return { referencia: id, copia_cola: metodo === 'pix' ? `PIX-SIMULADO-${id.slice(0, 8)}` : null };

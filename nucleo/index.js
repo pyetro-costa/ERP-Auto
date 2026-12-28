@@ -1,5 +1,6 @@
 import { prepararBanco } from './esquema.js';
 import { criarCaixa } from './caixa.js';
+import { juntarPagamentos } from './pagamentos.js';
 import { criarEstoque } from './estoque.js';
 import { criarPortaria } from './portaria.js';
 import { criarRelatorios } from './relatorios.js';
@@ -17,7 +18,8 @@ export function criarLoja({ banco, equipamentos, agora = () => new Date(), nome 
     for (const camera of CAMERAS_PADRAO) banco.rodar('INSERT INTO cameras (nome) VALUES (?)', camera);
   }
   const iso = () => agora().toISOString();
-  const base = { banco, agora, iso, fuso, ...equipamentos };
+  const pagamento = juntarPagamentos(equipamentos.pagamento);
+  const base = { banco, agora, iso, fuso, ...equipamentos, pagamento };
   const estoque = criarEstoque(base);
   const portaria = criarPortaria(base);
   const caixa = criarCaixa({ ...base, estoque, portaria });
@@ -33,5 +35,5 @@ export function criarLoja({ banco, equipamentos, agora = () => new Date(), nome 
       });
     },
   };
-  return { nome, fuso, metodos: equipamentos.pagamento.metodos, banco, estoque, portaria, caixa, relatorios, cameras };
+  return { nome, fuso, pagamento, banco, estoque, portaria, caixa, relatorios, cameras };
 }

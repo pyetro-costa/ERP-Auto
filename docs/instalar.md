@@ -4,7 +4,7 @@ Serve para o computador de testes e para o totem. O sistema ainda está em teste
 
 1. Instale o Node.js: em https://nodejs.org, baixe a versão **LTS** e avance até o fim.
 2. Baixe o [sistema em ZIP](https://github.com/pyetro-costa/ERP-Auto/archive/refs/heads/claude/project-thread-fyttj9.zip), clique nele com o botão direito e escolha **Extrair tudo**.
-3. Na pasta extraída, abra **instalar.bat**. Ele pergunta o nome da loja, uma senha para a administração, o token de testes do PagBank e o endereço do iDFace. Aperte Enter no que ainda não tiver: essa parte fica simulada.
+3. Na pasta extraída, abra **instalar.bat**. Ele pergunta o nome da loja, uma senha para a administração, os tokens de testes do PagBank (Pix) e do Mercado Pago (cartão) e o endereço do iDFace. Aperte Enter no que ainda não tiver: essa parte fica simulada.
 4. Abra **abrir.bat**. O navegador mostra a porta, o totem e a administração.
 
 Se o Windows avisar que protegeu o computador, clique em **Mais informações** e **Executar assim mesmo**. Se perguntar sobre a rede para o Node.js, permita em **redes privadas**: o iDFace precisa disso.
